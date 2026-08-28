@@ -1,5 +1,7 @@
 # Chronicle of Whispers - Shadow Atlas
 
+Documentation: **<https://chronicle-of-whispers.github.io/cow-webpage/docs/projects/shadow-atlas/>**
+
 Run tabletop RPG battle maps from your Obsidian vault and share them live with your players.
 
 A `.samap` file becomes a fully interactive battle map inside Obsidian: paint fog
