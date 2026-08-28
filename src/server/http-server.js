@@ -21,13 +21,15 @@ import { DEFAULT_PORT_RANGE, DEFAULT_BIND_HOST } from '../shared/constants.js';
 
 export class HttpServer extends EventTarget
 {
-    constructor(_serverApp, _serverRootPath, _resourceDataRootPath, _portRange = DEFAULT_PORT_RANGE, _bindHost = DEFAULT_BIND_HOST)
+    constructor(_serverApp, _staticAssets, _resourceDataRootPath, _portRange = DEFAULT_PORT_RANGE, _bindHost = DEFAULT_BIND_HOST)
     {
         super(); 
 
         this.serverApp = _serverApp;
         this.resourceDataRootPath = _resourceDataRootPath;
-        this.serverRootPath = _serverRootPath;
+        // The player page (index.html + its bundle), inlined into main.js at build
+        // time and served from memory, keyed by file name.
+        this.staticAssets = _staticAssets || {};
         // The configurable port range to try when binding. We start at `start` and
         // walk up to `end` (inclusive) until we find a free port. `port` holds the
         // port we actually bound to once `run()` resolves.
@@ -389,13 +391,23 @@ export class HttpServer extends EventTarget
             }
             await this.handleRequestServeFile(pinFilePath, _req, _res);
         }
-        // all other path's are handled as static requests and will serve files like a standard webserver
-        // the root for those will be the 'www' folder of the plugin directory
+        // all other path's are handled as static requests and are answered from the
+        // player page assets that were inlined into the plugin bundle at build time
         else
         {
-            const pathname = this._resolveWithinBase(this.serverRootPath, sanitizePath);
-            if(!pathname) { this.handleRequestError(403, `Forbidden`, _res); return; }
-            await this.handleRequestServeFile(pathname, _req, _res);
+            let assetName;
+            try { assetName = decodeURIComponent(sanitizePath); }
+            catch { this.handleRequestError(400, `Bad request`, _res); return; }
+
+            assetName = assetName.replace(/[\\/]+/g, '/').replace(/^\/+/, '');
+            if (assetName === '' || assetName.endsWith('/')) assetName += 'index.html';
+
+            const asset = this.staticAssets[assetName];
+            if (asset === undefined) { this.handleRequestError(404, `File not found!`, _res); return; }
+
+            _res.setHeader('Content-type', this.getMimeTypeFromFileExtension(path.extname(assetName)));
+            _res.setHeader('Cache-Control', 'no-cache');
+            _res.end(asset);
         }            
     }
 

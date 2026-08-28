@@ -9,6 +9,7 @@ import { MapRegistry } from './map-registry.js';
 import { MapStore } from './map-store.js';
 import { ShareController } from './share-controller.js';
 import { BUILTIN_PIN_SHAPES } from 'mapviewer-pin-shapes';
+import wwwAssets from 'www-assets';
 
 // Re-exported for backwards compatibility; the canonical definition now lives in
 // ./shared/constants.js and is shared with the http server.
@@ -265,7 +266,7 @@ export class Server extends EventEmitter
     {
         this.httpServer = new HttpServer(
             this,
-            path.join(this.rootPath, 'www'),
+            wwwAssets,
             this.vaultPath,
             this.portRange,
             this.bindHost,

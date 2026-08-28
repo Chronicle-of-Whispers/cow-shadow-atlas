@@ -3,7 +3,8 @@
 # vault's .obsidian/plugins/cow-shadow-atlas/ folder.
 #
 # Copies only the runtime-required files:
-#   manifest.json, main.js, styles.css, www/, locales/
+#   manifest.json, main.js, styles.css
+# (locales/ and the player page in www/ are inlined into main.js at build time)
 #
 # Usage:  ./scripts/release.ps1
 $ErrorActionPreference = 'Stop'
@@ -30,9 +31,6 @@ try {
     foreach ($file in @('manifest.json', 'main.js', 'styles.css')) {
         Copy-Item $file (Join-Path $releaseDir $file)
     }
-
-    Copy-Item 'www' (Join-Path $releaseDir 'www') -Recurse
-    Copy-Item 'locales' (Join-Path $releaseDir 'locales') -Recurse
 
     Write-Host 'Release contents:' -ForegroundColor Green
     Get-ChildItem $releaseDir -Recurse -File | ForEach-Object {

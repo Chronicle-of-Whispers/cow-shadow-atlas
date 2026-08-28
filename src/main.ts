@@ -638,7 +638,7 @@ export default class CowShadowAtlas extends Plugin
     // it to the running server so newly served player pages pick up the change.
     async loadLocales()
     {
-        this.locales = await readLocales(this.app, this.manifest.dir, this.settings.language);
+        this.locales = readLocales(this.settings.language);
         if (this.cowShadowAtlasServer) this.cowShadowAtlasServer.labelData = this.locales;
         this.applyLanguageToOpenViews();
     }

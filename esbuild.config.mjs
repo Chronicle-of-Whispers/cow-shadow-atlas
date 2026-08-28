@@ -1,6 +1,7 @@
 import esbuild from "esbuild";
 import process from "process";
 import path from "path";
+import fs from "fs/promises";
 import { fileURLToPath } from "url";
 import builtins from "builtin-modules";
 
@@ -29,11 +30,31 @@ const mapViewerSrc = process.env.MAPVIEWER_SRC
 // instance (otherwise instanceof checks across three objects break).
 const threeModule = path.join(mapViewerSrc, "vendor/three/build/three.module.js");
 
+// The player page files are inlined into main.js as strings and served from
+// memory: Obsidian installs only main.js/manifest.json/styles.css from a
+// release, so a www/ folder next to the plugin would not survive an install.
+// The player bundle is produced by the second esbuild build below, which
+// therefore has to run first.
+const WWW_ASSET_FILES = ["index.html", "mapviewer.bundle.js"];
+const wwwAssetsPlugin = {
+	name: "www-assets",
+	setup(build) {
+		build.onResolve({ filter: /^www-assets$/ }, () => ({ path: "www-assets", namespace: "www-assets" }));
+		build.onLoad({ filter: /.*/, namespace: "www-assets" }, async () => {
+			const files = WWW_ASSET_FILES.map((name) => path.join(__dirname, "www", name));
+			const contents = await Promise.all(files.map((file) => fs.readFile(file, "utf8")));
+			const assets = Object.fromEntries(WWW_ASSET_FILES.map((name, i) => [name, contents[i]]));
+			return { contents: `export default ${JSON.stringify(assets)};`, loader: "js", watchFiles: files };
+		});
+	},
+};
+
 const context = await esbuild.context({
 	banner: {
 		js: banner,
 	},
 	entryPoints: ["src/main.ts"],
+	plugins: [wwwAssetsPlugin],
 	alias: {
 		"mapviewer": path.join(mapViewerSrc, "map-viewer-element.js"),
 		"mapviewer-pin-shapes": path.join(mapViewerSrc, "map-objects/pin-shape-registry.js"),
@@ -65,14 +86,23 @@ const context = await esbuild.context({
 	platform: 'node'
 });
 
-// Standalone browser bundle for the read-only player page (served from www/).
-// Registers <map-viewer> with three.js bundled in, so the player page works in
-// any browser without an importmap.
+// Standalone browser bundle for the read-only player page. Registers
+// <map-viewer> with three.js bundled in, so the player page works in any browser
+// without an importmap. It is written to www/ and from there inlined into
+// main.js by wwwAssetsPlugin.
 const playerContext = await esbuild.context({
 	banner: {
 		js: banner,
 	},
 	entryPoints: ["src/player.entry.ts"],
+	// In watch mode the main bundle has to be rebuilt whenever the player bundle
+	// changes, otherwise it keeps serving the previously inlined copy.
+	plugins: [{
+		name: "rebuild-main",
+		setup(build) {
+			build.onEnd(async () => { if (!prod) await context.rebuild(); });
+		},
+	}],
 	alias: {
 		"mapviewer": path.join(mapViewerSrc, "map-viewer-element.js"),
 		"three": threeModule,
@@ -90,11 +120,12 @@ const playerContext = await esbuild.context({
 
 
 if (prod) {
-	await context.rebuild();
+	// Order matters: the main bundle inlines the player bundle's output.
 	await playerContext.rebuild();
+	await context.rebuild();
 	process.exit(0);
 } else {
-	await context.watch();
 	await playerContext.watch();
+	await context.watch();
 }
 

@@ -1,6 +1,15 @@
-import { App, normalizePath } from 'obsidian';
 import * as obsidianApi from 'obsidian';
 import type { LanguageSetting } from './main';
+import deAt from '../locales/de-at.json';
+import enUs from '../locales/en-us.json';
+
+// Locales are bundled into main.js on purpose: Obsidian only installs
+// main.js/manifest.json/styles.css from a release, so extra files next to the
+// plugin would be missing after a community-store install.
+const LOCALES: Record<string, Record<string, unknown>> = {
+    'de-at': deAt,
+    'en-us': enUs,
+};
 
 // `getLanguage()` was added in Obsidian 1.8.7 (the plugin's minAppVersion), but
 // the published `obsidian` npm types lag behind and don't declare it yet, so it
@@ -30,27 +39,10 @@ export function viewerLanguage(_setting: LanguageSetting): string
     return resolveLanguage(_setting) === 'de-at' ? 'de' : 'en';
 }
 
-async function readLocaleFile(_app: App, _manifestDir: string | undefined, _lang: string): Promise<Record<string, unknown> | null>
-{
-    const localesFile = normalizePath(`${_manifestDir}/locales/${_lang}.json`);
-    try {
-        return JSON.parse(await _app.vault.adapter.read(localesFile));
-    } catch (e) {
-        console.error(`Shadow Atlas: failed to load locale '${_lang}'`, e);
-        return null;
-    }
-}
-
 /**
- * Read the label file for the resolved language, falling back to English and
- * then to an empty set. Uses the vault adapter (async, no blocking disk I/O on
- * the UI thread) and never throws — a missing/corrupt locale file must not be
- * able to abort onload().
+ * Return the label set for the resolved language, falling back to English.
  */
-export async function readLocales(_app: App, _manifestDir: string | undefined, _setting: LanguageSetting): Promise<Record<string, unknown>>
+export function readLocales(_setting: LanguageSetting): Record<string, unknown>
 {
-    const lang = resolveLanguage(_setting);
-    return await readLocaleFile(_app, _manifestDir, lang)
-        ?? (lang === 'en-us' ? null : await readLocaleFile(_app, _manifestDir, 'en-us'))
-        ?? {};
+    return LOCALES[resolveLanguage(_setting)] ?? LOCALES['en-us'];
 }

@@ -82,7 +82,7 @@ node esbuild.config.mjs production
 | File | Used by |
 | --- | --- |
 | `main.js` | The Obsidian plugin entry (CommonJS, Node/Electron). |
-| `www/mapviewer.bundle.js` | The standalone read‑only **player** page (ESM, browser). |
+| `www/mapviewer.bundle.js` | The standalone read‑only **player** page (ESM, browser); inlined into `main.js`. |
 
 A successful build exits with code **0**. Treat any non‑zero exit as a failure.
 
@@ -90,12 +90,18 @@ A successful build exits with code **0**. Treat any non‑zero exit as a failure
 
 `esbuild.config.mjs` builds two bundles in one run:
 
-1. **main.js** — entry `src/main.ts`, format `cjs`, platform `node`.
-2. **www/mapviewer.bundle.js** — entry `src/player.entry.ts`, format `esm`,
-   platform `browser`.
+1. **www/mapviewer.bundle.js** — entry `src/player.entry.ts`, format `esm`,
+   platform `browser`. Built **first**, because main.js inlines its output.
+2. **main.js** — entry `src/main.ts`, format `cjs`, platform `node`.
 
 Both alias `mapviewer` → the engine's `map-viewer-element.js` and `three` → the
 engine's vendored `three.module.js` (so Three.js is deduped to one instance).
+
+The player page (`www/index.html` + `www/mapviewer.bundle.js`) and the label
+files in `locales/` are inlined into `main.js` — the former via the `www-assets`
+esbuild plugin, the latter via plain JSON imports. Obsidian installs only
+`main.js`, `manifest.json` and `styles.css` from a release, so nothing may be
+loaded from disk next to the plugin at runtime.
 
 ---
 

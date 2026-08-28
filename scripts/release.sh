@@ -4,7 +4,8 @@
 # vault's .obsidian/plugins/cow-shadow-atlas/ folder.
 #
 # Copies only the runtime-required files:
-#   manifest.json, main.js, styles.css, www/, locales/
+#   manifest.json, main.js, styles.css
+# (locales/ and the player page in www/ are inlined into main.js at build time)
 #
 # Usage:  ./scripts/release.sh
 set -euo pipefail
@@ -31,9 +32,6 @@ echo "Copying release files to '$release_dir'..."
 for file in manifest.json main.js styles.css; do
   cp "$file" "$release_dir/$file"
 done
-
-cp -r www "$release_dir/www"
-cp -r locales "$release_dir/locales"
 
 echo "Release contents:"
 find "$release_dir" -type f | sed "s|^$release_dir/|  |"
