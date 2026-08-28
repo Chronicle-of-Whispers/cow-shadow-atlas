@@ -1,0 +1,831 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Chronicle of Whispers - Shadow Atlas</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            overflow: hidden;
+            background: #0b0d12;
+            color: #e6e8ec;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+        #stage {
+            position: absolute;
+            inset: 0;
+        }
+        #stage map-viewer {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        #waiting {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 24px;
+            color: #94a3b8;
+            font-size: 18px;
+        }
+        #waiting.hidden { display: none; }
+        #shared-overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 5000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: rgba(10, 14, 24, 0.88);
+            backdrop-filter: blur(2px);
+            padding: 24px;
+            box-sizing: border-box;
+        }
+        #shared-overlay.open {
+            display: flex;
+        }
+        #shared-overlay .overlay-panel {
+            width: min(1200px, 100%);
+            max-height: 100%;
+            overflow: auto;
+            border-radius: 10px;
+            background: #111827;
+            color: #e2e8f0;
+            border: 1px solid #334155;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.45);
+            padding: 16px;
+        }
+        #shared-overlay .overlay-panel.overlay-html {
+            width: min(860px, 100%);
+            background: #1e1e1e;
+            border-color: #383838;
+        }
+        /* Chrome-free panel for shared images/videos: no frame, background, or padding. */
+        #shared-overlay .overlay-panel.overlay-bare {
+            background: none;
+            border: none;
+            box-shadow: none;
+            padding: 0;
+            width: auto;
+            max-width: 100%;
+            overflow: visible;
+        }
+        #shared-overlay .overlay-panel.overlay-bare img.overlay-image,
+        #shared-overlay .overlay-panel.overlay-bare video.overlay-video {
+            width: auto;
+            max-width: 100%;
+            max-height: calc(100vh - 48px);
+        }
+        /* Approximate Obsidian's default reading-view typography so shared notes
+           look the same on the player page as they do in the vault. */
+        #shared-overlay .markdown-preview-view {
+            --ov-text: #dcddde;
+            --ov-muted: #b3b3b3;
+            --ov-accent: #a882ff;
+            --ov-border: #3f3f3f;
+            --ov-code-bg: #2a2a2a;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            line-height: 1.5;
+            font-size: 16px;
+            color: var(--ov-text);
+            max-width: 700px;
+            margin: 0 auto;
+            word-break: normal;
+            overflow-wrap: break-word;
+        }
+        #shared-overlay .markdown-preview-view p,
+        #shared-overlay .markdown-preview-view ul,
+        #shared-overlay .markdown-preview-view ol {
+            margin: 0 0 1rem;
+        }
+        #shared-overlay .markdown-preview-view ul,
+        #shared-overlay .markdown-preview-view ol {
+            padding-left: 1.6em;
+        }
+        #shared-overlay .markdown-preview-view li { margin: 0.15em 0; }
+        #shared-overlay .markdown-preview-view :is(h1,h2,h3,h4,h5,h6) {
+            color: var(--ov-text);
+            font-weight: 600;
+            line-height: 1.25;
+            margin: 1.2em 0 0.5em;
+        }
+        #shared-overlay .markdown-preview-view h1 { font-size: 1.802em; font-weight: 700; }
+        #shared-overlay .markdown-preview-view h2 { font-size: 1.602em; }
+        #shared-overlay .markdown-preview-view h3 { font-size: 1.424em; }
+        #shared-overlay .markdown-preview-view h4 { font-size: 1.266em; }
+        #shared-overlay .markdown-preview-view h5 { font-size: 1.125em; }
+        #shared-overlay .markdown-preview-view h6 { font-size: 1em; color: var(--ov-muted); }
+        #shared-overlay .markdown-preview-view a {
+            color: var(--ov-accent);
+            text-decoration: none;
+        }
+        #shared-overlay .markdown-preview-view a:hover { text-decoration: underline; }
+        #shared-overlay .markdown-preview-view strong { font-weight: 600; }
+        #shared-overlay .markdown-preview-view code {
+            font-family: "Fira Code", "Source Code Pro", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.875em;
+            background: var(--ov-code-bg);
+            padding: 0.15em 0.35em;
+            border-radius: 4px;
+        }
+        #shared-overlay .markdown-preview-view pre {
+            background: var(--ov-code-bg);
+            border: 1px solid var(--ov-border);
+            border-radius: 8px;
+            padding: 12px 14px;
+            overflow: auto;
+            margin: 0 0 1rem;
+        }
+        #shared-overlay .markdown-preview-view pre code {
+            background: none;
+            padding: 0;
+            font-size: 0.85em;
+        }
+        #shared-overlay .markdown-preview-view blockquote {
+            border-left: 3px solid var(--ov-accent);
+            margin: 0 0 1rem;
+            padding: 0.1em 0 0.1em 1em;
+            color: var(--ov-muted);
+        }
+        #shared-overlay .markdown-preview-view hr {
+            border: none;
+            border-top: 1px solid var(--ov-border);
+            margin: 1.5em 0;
+        }
+        #shared-overlay .markdown-preview-view img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 6px;
+        }
+        #shared-overlay .markdown-preview-view table {
+            border-collapse: collapse;
+            width: auto;
+            margin: 0 0 1rem;
+        }
+        #shared-overlay .markdown-preview-view :is(th,td) {
+            border: 1px solid var(--ov-border);
+            padding: 6px 12px;
+        }
+        #shared-overlay .markdown-preview-view th {
+            background: var(--ov-code-bg);
+            font-weight: 600;
+            text-align: left;
+        }
+        #shared-overlay img.overlay-image {
+            display: block;
+            width: 100%;
+            max-width: 100%;
+            max-height: calc(100vh - 120px);
+            object-fit: contain;
+            margin: 0 auto;
+        }
+        #shared-overlay video.overlay-video {
+            display: block;
+            width: 100%;
+            max-height: calc(100vh - 120px);
+            object-fit: contain;
+            background: #000;
+        }
+        /* Shared videos default to filling the whole screen (standard fullscreen
+           look) instead of the boxed panel used for images/notes. Native browser
+           fullscreen (see enterVideoFullscreen) is additionally requested once a
+           user gesture allows it. */
+        #shared-overlay.overlay-fullscreen {
+            padding: 0;
+            background: #000;
+        }
+        #shared-overlay.overlay-fullscreen .overlay-panel.overlay-bare {
+            width: 100%;
+            max-width: 100%;
+            height: 100%;
+        }
+        #shared-overlay.overlay-fullscreen video.overlay-video {
+            width: 100%;
+            height: 100%;
+            max-height: 100vh;
+            object-fit: contain;
+        }
+        #stage.overlay-open {
+            pointer-events: none;
+        }
+        #status-dot {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #ef4444;
+            box-shadow: 0 0 6px rgba(0,0,0,0.6);
+            z-index: 10;
+            transition: background 0.2s;
+        }
+        #status-dot.connected { background: #22c55e; }
+    </style>
+</head>
+<body>
+
+    <div id="status-dot"></div>
+    <div id="stage"></div>
+    <div id="waiting"></div>
+    <div id="shared-overlay"></div>
+
+    <!-- Registers the read-only <map-viewer> element (three.js bundled in). -->
+    <script type="module" src="./mapviewer.bundle.js"></script>
+
+    <script type="module">
+        const serverUrl = window.location.protocol + '//' + window.location.host;
+        const wsUrl = (window.location.protocol === 'https:' ? 'wss://' : 'ws://') + window.location.host;
+
+        const stage = document.getElementById('stage');
+        const waiting = document.getElementById('waiting');
+        const statusDot = document.getElementById('status-dot');
+        const sharedOverlay = document.getElementById('shared-overlay');
+
+        let currentMapId = '';
+        let viewerEl = null;
+        // UI language for the embedded <map-viewer>, pushed by the server to match
+        // the plugin's Obsidian language. Updated by 'config' WS messages.
+        let currentLang = 'en';
+        // Last-applied pin shape revision, so a repeated/unrelated 'config' message
+        // doesn't trigger a redundant /pins re-fetch.
+        let currentPinsRev = -1;
+        // Small string table for the few player-page-owned texts (everything else
+        // is localized inside <map-viewer> itself via its own `language` attribute).
+        const PLAYER_STRINGS = {
+            en: {
+                connectionStatus: 'Connection status',
+                waitingForMap: 'Waiting for the game master to share a map…',
+                sharedImageAlt: 'shared image',
+            },
+            de: {
+                connectionStatus: 'Verbindungsstatus',
+                waitingForMap: 'Warte darauf, dass die Spielleitung eine Karte teilt…',
+                sharedImageAlt: 'geteiltes Bild',
+            },
+        };
+        let playerStrings = PLAYER_STRINGS[currentLang] || PLAYER_STRINGS.en;
+
+        /** Apply `lang` to the page-owned texts (viewer element localizes itself). */
+        function applyPlayerLocale(lang) {
+            playerStrings = PLAYER_STRINGS[lang] || PLAYER_STRINGS.en;
+            document.documentElement.lang = lang;
+            statusDot.title = playerStrings.connectionStatus;
+            waiting.textContent = playerStrings.waitingForMap;
+        }
+        applyPlayerLocale(currentLang);
+        // Highest object-transform sequence number applied per object id, so we can
+        // discard out-of-order/stale live-move updates that arrive after a newer one.
+        const lastTransformSeq = {};
+        // Same idea for video playback state (play/pause/seek) per video object id.
+        const lastVideoSeq = {};
+        // Timestamp (ms) of the most recent live object-transform we applied. Used to
+        // defer the heavy mapUpdated reload while the DM is still actively moving an
+        // object, so the reload never snaps the object backward mid-drag.
+        let lastTransformTime = 0;
+        // Debounce timer for reloading data after a mapUpdated push from the server.
+        let reloadTimer = null;
+        // False until the first websocket connection succeeded; used to tell a
+        // reconnect apart from the initial connect.
+        let hasConnectedBefore = false;
+        // Live Pan & Zoom: while active the DM steers this player's camera. We stash
+        // the player's own camera when it starts and restore it when it ends, so the
+        // last non-live pan/zoom is recovered exactly.
+        let livePanZoomActive = false;
+        let savedLocalCam = null;
+        // The DM's activation is a one-shot message that can arrive before the
+        // map-viewer engine exists (page load / late join). Buffer the latest
+        // camera payload here and (re)apply it once the engine is ready so the
+        // lock + follow is never missed.
+        let pendingCamera = null;
+        let currentOverlay = null;
+        let currentOverlayVideoEl = null;
+        // One-shot gesture listener armed when requestFullscreen() is rejected for
+        // lacking a user gesture (e.g. the player page loaded without one). Cleared
+        // once fullscreen is entered or the video overlay closes.
+        let fullscreenGestureHandler = null;
+
+        /**
+         * Persist the player camera position (pan + zoom) per map in localStorage
+         * so zoom/pan survives page refreshes and map re-shares.
+         */
+        const CAM_KEY = (id) => 'mv-cam-' + id;
+
+        function saveCameraState(mapId, engine) {
+            try {
+                localStorage.setItem(CAM_KEY(mapId), JSON.stringify(engine.getCameraState()));
+            } catch { /* storage quota or private mode */ }
+        }
+
+        function restoreCameraState(mapId, engine) {
+            try {
+                const raw = localStorage.getItem(CAM_KEY(mapId));
+                if (raw) engine.setCameraState(JSON.parse(raw));
+            } catch { /* corrupt or missing */ }
+        }
+
+        /**
+         * Persist the player's own map rotation per map in localStorage. This is
+         * independent of the DM's admin-side rotation (see MapPropertyPanel) — the
+         * player can rotate their view via the "Rotate 90°" toolbar button without
+         * affecting, or being affected by, the DM's view.
+         */
+        const ROT_KEY = (id) => 'mv-rot-' + id;
+
+        function saveRotationState(mapId, engine) {
+            try {
+                localStorage.setItem(ROT_KEY(mapId), JSON.stringify(engine.getRotation()));
+            } catch { /* storage quota or private mode */ }
+        }
+
+        function restoreRotationState(mapId, engine) {
+            try {
+                const raw = localStorage.getItem(ROT_KEY(mapId));
+                if (raw) engine.setRotation(JSON.parse(raw));
+            } catch { /* corrupt or missing */ }
+        }
+
+        /**
+         * Read-only storage adapter: feeds the persisted fog mask and object
+         * graph the game master saved to the map's resource folder into the
+         * player's MapViewer. Writes are intentionally no-ops.
+         */
+        class ServerStorageAdapter {
+            constructor(mapId) { this.mapId = mapId; }
+
+            async loadObjects() {
+                const res = await fetch(`${serverUrl}/resources/${this.mapId}/objects.json`);
+                if (!res.ok) return null;
+                try { return await res.json(); } catch { return null; }
+            }
+
+            // Fog binary layout (see server saveMapFog): little-endian uint32
+            // width, uint32 height, then width*height grayscale bytes.
+            async loadFog() {
+                const res = await fetch(`${serverUrl}/resources/${this.mapId}/fog.bin`);
+                if (!res.ok) return null;
+                const buf = await res.arrayBuffer();
+                if (buf.byteLength < 8) return null;
+                const dv = new DataView(buf);
+                const w = dv.getUint32(0, true);
+                const h = dv.getUint32(4, true);
+                // A truncated file would yield a short buffer and break the
+                // viewer's ImageData(w, h) reconstruction.
+                if (buf.byteLength < 8 + w * h) return null;
+                const d = buf.slice(8, 8 + w * h);
+                return { w, h, d };
+            }
+
+            async saveObjects() { /* read-only */ }
+            async saveFog() { /* read-only */ }
+        }
+
+        function teardownViewer() {
+            if (viewerEl) { viewerEl.remove(); viewerEl = null; }
+            stage.innerHTML = '';
+            // A torn-down viewer can no longer be steered; drop live-sync state so
+            // the next map starts fresh (and doesn't restore another map's camera).
+            livePanZoomActive = false;
+            savedLocalCam = null;
+            pendingCamera = null;
+        }
+
+        function lockMapInput(locked) {
+            stage.classList.toggle('overlay-open', !!locked);
+            try { viewerEl?.engine?.setInputLocked?.(!!locked); } catch {}
+        }
+
+        // Shared overlays carry rendered markdown, which may contain arbitrary
+        // embedded HTML from the DM's note. Parse it inside an inert <template>
+        // (no scripts run, no resources load there) and strip everything active
+        // before it is inserted into the player page.
+        const FORBIDDEN_OVERLAY_TAGS = 'script,style,iframe,object,embed,link,meta,base,form';
+        function sanitizeOverlayHtml(html) {
+            const tpl = document.createElement('template');
+            tpl.innerHTML = String(html || '');
+            tpl.content.querySelectorAll(FORBIDDEN_OVERLAY_TAGS).forEach((el) => el.remove());
+            tpl.content.querySelectorAll('*').forEach((el) => {
+                for (const attr of Array.from(el.attributes)) {
+                    const name = attr.name.toLowerCase();
+                    if (name.startsWith('on') || name === 'srcdoc') {
+                        el.removeAttribute(attr.name);
+                        continue;
+                    }
+                    if (name === 'href' || name === 'src' || name === 'xlink:href') {
+                        // Strip whitespace/control chars so "java\nscript:" can't slip through.
+                        const value = attr.value.replace(/[\s\u0000-\u001f]/g, '').toLowerCase();
+                        if (value.startsWith('javascript:') || value.startsWith('data:text/html'))
+                            el.removeAttribute(attr.name);
+                    }
+                }
+            });
+            return tpl.content;
+        }
+
+        function renderSharedOverlay(overlay) {
+            currentOverlay = overlay || null;
+            currentOverlayVideoEl = null;
+            sharedOverlay.innerHTML = '';
+            const isVideoOverlay = !!overlay && overlay.kind === 'video';
+            sharedOverlay.classList.toggle('overlay-fullscreen', isVideoOverlay);
+            if (!isVideoOverlay) exitVideoFullscreen();
+            if (!overlay) {
+                sharedOverlay.classList.remove('open');
+                lockMapInput(false);
+                return;
+            }
+
+            const panel = document.createElement('div');
+            panel.className = 'overlay-panel';
+
+            if (overlay.kind === 'html') {
+                panel.classList.add('overlay-html');
+                const content = document.createElement('div');
+                content.className = 'markdown-preview-view markdown-rendered';
+                content.replaceChildren(sanitizeOverlayHtml(overlay.html));
+                panel.appendChild(content);
+            } else if (overlay.kind === 'image') {
+                panel.classList.add('overlay-bare');
+                const img = document.createElement('img');
+                img.className = 'overlay-image';
+                img.alt = overlay.title || playerStrings.sharedImageAlt;
+                img.src = overlay.assetUrl ? `${serverUrl}${overlay.assetUrl}` : '';
+                panel.appendChild(img);
+            } else if (overlay.kind === 'video') {
+                panel.classList.add('overlay-bare');
+                const video = document.createElement('video');
+                video.className = 'overlay-video';
+                video.src = overlay.assetUrl ? `${serverUrl}${overlay.assetUrl}` : '';
+                video.playsInline = true;
+                video.autoplay = false;
+                video.loop = false;
+                video.controls = false;
+                // Player side never emits audio; DM controls playback from Obsidian.
+                video.muted = true;
+                panel.appendChild(video);
+                currentOverlayVideoEl = video;
+                applyOverlayVideoState(overlay.video || {});
+            }
+
+            sharedOverlay.appendChild(panel);
+            sharedOverlay.classList.add('open');
+            lockMapInput(true);
+            // Shared videos default to fullscreen. Native Fullscreen API requires a
+            // user gesture, so this is best-effort on top of the always-on CSS
+            // full-viewport layout (see #shared-overlay.overlay-fullscreen).
+            if (isVideoOverlay) requestVideoFullscreen();
+        }
+
+        /**
+         * Request native browser fullscreen for the shared-overlay video. Tries
+         * immediately; if the browser rejects it for lacking a user gesture, arms a
+         * one-shot listener that retries on the viewer's next click/keypress while
+         * the video overlay is still open.
+         */
+        function requestVideoFullscreen() {
+            if (!sharedOverlay.requestFullscreen) return;
+            clearPendingFullscreenGesture();
+            if (document.fullscreenElement) return;
+            sharedOverlay.requestFullscreen().catch(() => {
+                fullscreenGestureHandler = () => {
+                    clearPendingFullscreenGesture();
+                    if (currentOverlay && currentOverlay.kind === 'video' && !document.fullscreenElement) {
+                        sharedOverlay.requestFullscreen?.().catch(() => {});
+                    }
+                };
+                document.addEventListener('pointerdown', fullscreenGestureHandler, { once: true });
+                document.addEventListener('keydown', fullscreenGestureHandler, { once: true });
+            });
+        }
+
+        function clearPendingFullscreenGesture() {
+            if (!fullscreenGestureHandler) return;
+            document.removeEventListener('pointerdown', fullscreenGestureHandler);
+            document.removeEventListener('keydown', fullscreenGestureHandler);
+            fullscreenGestureHandler = null;
+        }
+
+        function exitVideoFullscreen() {
+            clearPendingFullscreenGesture();
+            if (document.fullscreenElement === sharedOverlay) {
+                document.exitFullscreen?.().catch(() => {});
+            }
+        }
+
+        function applyOverlayVideoState(state) {
+            const video = currentOverlayVideoEl;
+            if (!video) return;
+
+            // currentTime is authoritative. progress is only a fallback for states
+            // that lack an absolute time — applying both would let a progress of 0
+            // (sent while the master's duration isn't known yet) yank the player
+            // video back to the start even though a valid currentTime was provided.
+            if (typeof state.currentTime === 'number') {
+                const target = state.currentTime;
+                const seek = () => {
+                    if (Math.abs((video.currentTime || 0) - target) > 0.35) {
+                        try { video.currentTime = target; } catch {}
+                    }
+                };
+                seek();
+                // If metadata isn't loaded yet the seek may not stick; retry once.
+                if (video.readyState < 1) video.addEventListener('loadedmetadata', seek, { once: true });
+            } else if (typeof state.progress === 'number') {
+                const p = Math.max(0, Math.min(1, state.progress));
+                const seekToProgress = () => {
+                    if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+                    const target = video.duration * p;
+                    if (Math.abs((video.currentTime || 0) - target) > 0.35) {
+                        try { video.currentTime = target; } catch {}
+                    }
+                };
+                seekToProgress();
+                if (!Number.isFinite(video.duration) || video.duration <= 0) {
+                    video.addEventListener('loadedmetadata', seekToProgress, { once: true });
+                }
+            }
+            if (typeof state.volume === 'number') {
+                video.volume = Math.max(0, Math.min(1, state.volume));
+            }
+            // Always force muted on player side.
+            video.muted = true;
+            if (typeof state.playing === 'boolean') {
+                if (state.playing) video.play().catch(() => {});
+                else video.pause();
+            }
+        }
+
+        // Supersedes an in-flight showMap(): every build takes a generation number
+        // and aborts as soon as a newer one has started. Without it two overlapping
+        // calls (fast map switches) both append a <map-viewer>, leaking a WebGL
+        // context and leaving a stale viewer on screen.
+        let mapGeneration = 0;
+
+        async function showMap(mapId) {
+            const generation = ++mapGeneration;
+            teardownViewer();
+
+            try {
+                // Resolve the base map image URL from the map definition.
+                const defRes = await fetch(`${serverUrl}/definition/${mapId}`);
+                if (generation !== mapGeneration) return;
+                if (!defRes.ok) { waiting.classList.remove('hidden'); return; }
+                const definition = await defRes.json();
+                if (generation !== mapGeneration) return;
+                const mapFile = definition?.map?.file;
+                if (!mapFile) { waiting.classList.remove('hidden'); return; }
+
+                const el = document.createElement('map-viewer');
+                el.setAttribute('player', '');           // read-only: zoom + pan only
+                el.setAttribute('lang', currentLang);
+                el.setAttribute('storage-key', mapId);
+                el.setStorageAdapter(new ServerStorageAdapter(mapId));
+                el.setAttribute('src', `${serverUrl}/resources/${mapId}/${encodeURIComponent(mapFile)}`);
+
+                stage.appendChild(el);
+                viewerEl = el;
+                waiting.classList.add('hidden');
+                if (currentOverlay) lockMapInput(true);
+
+                // Load the DM-configured pin icon set (built-ins + custom uploads)
+                // so the pin picker isn't needed here, but pins on the map render
+                // with the right shape/color.
+                loadPinShapes();
+
+                // After the map has fully loaded, restore the saved camera position
+                // and hook the engine's view-changed callback to persist new positions.
+                el.addEventListener('map-ready', () => {
+                    const engine = el.engine;
+                    if (!engine) return;
+
+                    // Restore saved position for this map.
+                    restoreCameraState(mapId, engine);
+                    restoreRotationState(mapId, engine);
+
+                    // If the DM enabled Live Pan & Zoom while this map was still
+                    // loading, the buffered activation is applied now (locks input
+                    // and snaps to the DM's view).
+                    if (pendingCamera && pendingCamera.mapId === mapId) {
+                        handleRemoteCamera(pendingCamera);
+                    }
+
+                    // Debounce-save on every pan/zoom. The engine is an EventEmitter
+                    // that fires 'view-changed' whenever the camera pans, zooms, or
+                    // rotates, so we subscribe to that instead of assigning a
+                    // non-existent hook.
+                    let camSaveTimer = null;
+                    engine.on('view-changed', () => {
+                        // While the DM is steering us (Live Pan & Zoom), don't persist
+                        // the DM-driven camera — that would clobber the player's own
+                        // saved view we must restore once live sync ends.
+                        if (livePanZoomActive) return;
+                        if (camSaveTimer) clearTimeout(camSaveTimer);
+                        camSaveTimer = setTimeout(() => {
+                            saveCameraState(mapId, engine);
+                            saveRotationState(mapId, engine);
+                        }, 500);
+                    });
+                }, { once: true });
+            } catch (e) {
+                // Server briefly unreachable: fall back to the waiting screen and
+                // clear currentMapId so the next activeMaps push retries this map.
+                console.error('Shadow Atlas: failed to build the map view', e);
+                if (generation !== mapGeneration) return;
+                teardownViewer();
+                currentMapId = '';
+                waiting.classList.remove('hidden');
+            }
+        }
+
+        // Fetch the DM-configured pin icon set and push it to the open viewer.
+        // Safe to call with no viewer attached yet (a no-op) or repeatedly (the
+        // engine's registry simply replaces its active list each time).
+        async function loadPinShapes() {
+            try {
+                const res = await fetch(`${serverUrl}/pins`);
+                if (!res.ok) return;
+                const defs = await res.json();
+                if (viewerEl) viewerEl.setPinShapes(defs);
+            } catch (e) {
+                console.error('Cow Shadow Atlas: failed to load pin shapes', e);
+            }
+        }
+
+        async function handleActiveMap(mapId) {
+            if (!mapId) {
+                currentMapId = '';
+                mapGeneration++;
+                teardownViewer();
+                waiting.classList.remove('hidden');
+                return;
+            }
+            if (mapId === currentMapId && viewerEl) return; // already showing
+            currentMapId = mapId;
+            await showMap(mapId);
+        }
+
+        // Schedule the in-place reload after a mapUpdated push. If the DM is still
+        // actively moving an object (live transforms arriving), keep deferring so the
+        // reload — which recreates objects from the saved JSON — never clobbers the
+        // smooth live movement and causes a backward jump. Only reloads once the live
+        // stream has been quiet for LIVE_QUIET_MS.
+        const RELOAD_DEBOUNCE_MS = 400;
+        const LIVE_QUIET_MS = 250;
+        function scheduleMapReload(delay = RELOAD_DEBOUNCE_MS) {
+            if (reloadTimer) clearTimeout(reloadTimer);
+            reloadTimer = setTimeout(async () => {
+                if (performance.now() - lastTransformTime < LIVE_QUIET_MS) {
+                    scheduleMapReload(LIVE_QUIET_MS); // DM still dragging — try again soon
+                    return;
+                }
+                reloadTimer = null;
+                if (!viewerEl) return;
+                // Capture camera so it survives the load() call.
+                const cam = viewerEl.engine?.getCameraState();
+                try {
+                    await viewerEl.load({ silent: true });
+                } catch (e) {
+                    console.error('Shadow Atlas: map reload failed', e);
+                    return;
+                }
+                if (cam) viewerEl.engine?.setCameraState(cam);
+            }, delay);
+        }
+
+        /**
+         * Apply a Live Pan & Zoom update from the DM. While active the DM steers
+         * this player's camera; we stash the player's own view on the first active
+         * message and restore it when the DM turns the sync off (c.active false).
+         */
+        function handleRemoteCamera(c) {
+            if (c.mapId !== currentMapId) return;
+            const engine = viewerEl?.engine;
+            // Engine not ready yet (map still loading) — remember the latest state
+            // and let the map-ready handler replay it once the engine exists.
+            if (!engine) { pendingCamera = c; return; }
+            pendingCamera = null;
+            if (c.active) {
+                const justActivated = !livePanZoomActive;
+                if (justActivated) {
+                    savedLocalCam = engine.getCameraState();
+                    livePanZoomActive = true;
+                }
+                // Lock the player's own pan/zoom while the DM steers the camera.
+                engine.setInputLocked?.(true);
+                // Snap immediately to the DM's view on activation (so a far-away
+                // player doesn't see a long swoop); ease subsequent updates so the
+                // ongoing pan/zoom looks smooth despite throttled messages.
+                if (justActivated) {
+                    engine.setCameraState({ x: c.x, y: c.y, zoom: c.zoom });
+                } else {
+                    engine.setCameraStateSmooth({ x: c.x, y: c.y, zoom: c.zoom });
+                }
+            } else if (livePanZoomActive) {
+                livePanZoomActive = false;
+                // Hand control back to the player and restore their previous view.
+                engine.setInputLocked?.(false);
+                if (savedLocalCam) { engine.setCameraState(savedLocalCam); savedLocalCam = null; }
+            }
+        }
+
+        function startWebsocket() {
+            const ws = new WebSocket(wsUrl);
+
+            ws.onopen = () => {
+                statusDot.classList.add('connected');
+                // mapUpdated pushes sent while we were offline are not replayed, and a
+                // re-sent activeMaps for the same map is a no-op — refetch once.
+                if (hasConnectedBefore && viewerEl) scheduleMapReload(0);
+                hasConnectedBefore = true;
+            };
+            ws.onmessage = async (e) => {
+                let data;
+                try { data = JSON.parse(e.data); } catch { return; }
+                if (data.activeMaps) {
+                    await handleActiveMap(data.activeMaps['default'] || '');
+                }
+                // Server pushed the UI language (matches the plugin's Obsidian
+                // language) — apply it to the open viewer and remember it for the next.
+                if (data.config && data.config.lang) {
+                    currentLang = data.config.lang;
+                    applyPlayerLocale(currentLang);
+                    if (viewerEl) viewerEl.language = currentLang;
+                }
+                // Server pushed a new pin icon set (settings changed on the DM side)
+                // — pinsRev changing is the only signal, the list itself is re-fetched.
+                if (data.config && data.config.pinsRev !== undefined && data.config.pinsRev !== currentPinsRev) {
+                    currentPinsRev = data.config.pinsRev;
+                    loadPinShapes();
+                }
+                if (Object.prototype.hasOwnProperty.call(data, 'sharedOverlay')) {
+                    const nextOverlay = data.sharedOverlay || null;
+                    // If only playback state changed for the same overlay video, apply
+                    // incrementally; otherwise rebuild the overlay DOM.
+                    if (currentOverlay && nextOverlay && currentOverlay.id === nextOverlay.id && nextOverlay.kind === 'video' && currentOverlayVideoEl) {
+                        currentOverlay = nextOverlay;
+                        applyOverlayVideoState(nextOverlay.video || {});
+                    } else {
+                        renderSharedOverlay(nextOverlay);
+                    }
+                }
+                // DM saved new fog or object data for the currently shown map →
+                // reload fog + objects in-place without destroying the viewer or
+                // resetting the camera. Debounced so rapid saves don't pile up.
+                // silent=true suppresses the loading spinner (no visual flash).
+                if (data.mapUpdated && data.mapUpdated.mapId === currentMapId && viewerEl) {
+                    scheduleMapReload();
+                }
+                // DM live-cursor move/toggle → show/hide the cursor dot on the player view.
+                if (data.cursor && viewerEl && data.cursor.mapId === currentMapId) {
+                    const c = data.cursor;
+                    viewerEl.setRemoteCursor(c.active, c.worldX, c.worldY, c.size, c.color);
+                }
+                // DM Live Pan & Zoom → follow the DM's camera (or restore our own
+                // view when the DM disables the sync).
+                if (data.camera) {
+                    handleRemoteCamera(data.camera);
+                }
+                // DM is dragging/resizing/rotating an object → mirror the live delta on
+                // a single object without reloading. The final position is reconciled by
+                // the mapUpdated full reload when the drag ends.
+                if (data.objectTransform && viewerEl && data.objectTransform.mapId === currentMapId) {
+                    const t = data.objectTransform;
+                    const prev = lastTransformSeq[t.id];
+                    // Skip stale updates: only apply if this seq is newer than the last
+                    // one we applied for this object (messages without seq always apply).
+                    if (t.seq == null || prev == null || t.seq > prev) {
+                        if (t.seq != null) lastTransformSeq[t.id] = t.seq;
+                        lastTransformTime = performance.now();
+                        viewerEl.applyObjectTransform(t);
+                    }
+                }
+                // DM is controlling a video object (play/pause/seek/loop) → mirror the
+                // playback on the matching player-side video object. Players stay muted.
+                if (data.videoState && viewerEl && data.videoState.mapId === currentMapId) {
+                    const vs = data.videoState;
+                    const prevV = lastVideoSeq[vs.id];
+                    if (vs.seq == null || prevV == null || vs.seq > prevV) {
+                        if (vs.seq != null) lastVideoSeq[vs.id] = vs.seq;
+                        if (typeof viewerEl.applyVideoState === 'function') viewerEl.applyVideoState(vs);
+                    }
+                }
+            };
+
+            ws.onclose = () => {
+                statusDot.classList.remove('connected');
+                setTimeout(startWebsocket, 5000); // auto-reconnect
+            };
+
+            ws.onerror = () => ws.close();
+        }
+
+        startWebsocket();
+    </script>
+</body>
+</html>

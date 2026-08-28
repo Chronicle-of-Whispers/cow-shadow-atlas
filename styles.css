@@ -1,0 +1,494 @@
+
+/* The .samap FileView content host: full-bleed, clips the map, and acts as the
+   positioning context for the share-info pill / drop zone overlays. */
+.cow-shadow-atlas-view-content {
+    padding: 0;
+    overflow: hidden;
+    position: relative;
+}
+
+/* The embedded <map-viewer> custom element fills its host. */
+.cow-shadow-atlas-map-viewer {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+/* ── MapViewer host view ──────────────────────────────────────────────── */
+
+/* The Cow Shadow Atlas file view fills its leaf so the embedded <map-viewer> can size
+   itself to 100% width/height. */
+.workspace-leaf-content[data-type="cow-shadow-atlas-view"] .view-content {
+    padding: 0;
+    overflow: hidden;
+}
+
+.workspace-leaf-content[data-type="cow-shadow-atlas-view"] map-viewer {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+/* Drop zone shown when a map has no background image yet. */
+.cow-shadow-atlas-drop-zone,
+.cow-shadow-atlas-message {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: var(--size-4-8);
+    color: var(--text-muted);
+    font-size: var(--font-ui-large);
+    box-sizing: border-box;
+}
+
+.cow-shadow-atlas-drop-zone {
+    border: 2px dashed var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    margin: var(--size-4-4);
+    /* Fill the whole available pane (minus the inset margin) instead of
+       collapsing to the height of the hint text. */
+    width: calc(100% - 2 * var(--size-4-4));
+    height: calc(100% - 2 * var(--size-4-4));
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.cow-shadow-atlas-drop-zone.is-dragover {
+    border-color: var(--interactive-accent);
+    background-color: var(--background-modifier-hover);
+    color: var(--text-normal);
+}
+
+/* Share address (IP:port) pill — sits directly under the layer menu, left-aligned. */
+.cow-shadow-atlas-share-info {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    z-index: var(--layer-cover);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: var(--radius-s);
+    background-color: var(--background-secondary);
+    border: 1px solid var(--background-modifier-border);
+    color: var(--text-muted);
+    font-size: var(--font-ui-smaller);
+    font-family: var(--font-monospace);
+    pointer-events: auto;
+    user-select: text;
+    white-space: nowrap;
+}
+.cow-shadow-atlas-share-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--color-green);
+    flex-shrink: 0;
+}
+.cow-shadow-atlas-share-addr { letter-spacing: 0.2px; }
+
+/* Header "share" action icon — highlighted while this view's map is shared. */
+.view-action.cow-shadow-atlas-share-active,
+.view-action.cow-shadow-atlas-share-active svg {
+    color: var(--color-green);
+}
+
+/* Header "live view" action icon — highlighted while live view is enabled. */
+.view-action.cow-shadow-atlas-liveview-active,
+.view-action.cow-shadow-atlas-liveview-active svg {
+    color: var(--color-green);
+}
+
+/* Header "live pan & zoom" action icon — highlighted while camera sync is active. */
+.view-action.cow-shadow-atlas-livepanzoom-active,
+.view-action.cow-shadow-atlas-livepanzoom-active svg {
+    color: var(--color-blue);
+}
+
+/* Thin divider between the Live View and Share header actions. */
+.cow-shadow-atlas-action-separator {
+    align-self: center;
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: var(--background-modifier-border);
+}
+
+/* Hide Obsidian's global status bar while a map view is active. It only shows
+   note-centric info (word/character counts, cursor position, the backlink
+   count, sync/plugin status) that is meaningless for a .samap and overlaps the
+   map's bottom controls. The body class is toggled by the plugin on
+   active-leaf-change. */
+body.cow-shadow-atlas-hide-status-bar .status-bar {
+    display: none !important;
+}
+
+.cow-shadow-atlas-share-dock {
+    padding: 10px;
+    overflow: auto;
+}
+
+.cow-shadow-atlas-dock-address {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: var(--background-secondary);
+    border: 1px solid var(--background-modifier-border);
+    color: var(--text-muted);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.cow-shadow-atlas-dock-address:hover {
+    color: var(--text-normal);
+    border-color: var(--interactive-accent);
+}
+
+.cow-shadow-atlas-dock-address-icon {
+    display: inline-flex;
+    color: var(--interactive-accent);
+    flex-shrink: 0;
+}
+
+.cow-shadow-atlas-dock-address-icon .svg-icon,
+.cow-shadow-atlas-dock-address-copy .svg-icon {
+    width: 14px;
+    height: 14px;
+}
+
+.cow-shadow-atlas-dock-address-text {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-monospace);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cow-shadow-atlas-dock-address-copy {
+    display: inline-flex;
+    color: var(--text-faint);
+    flex-shrink: 0;
+}
+
+.cow-shadow-atlas-dock-tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--background-modifier-border);
+    margin-bottom: 4px;
+}
+
+.cow-shadow-atlas-dock-tab {
+    flex: 1;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 4px 8px;
+    cursor: pointer;
+    box-shadow: none;
+}
+
+.cow-shadow-atlas-dock-tab:hover {
+    color: var(--text-normal);
+}
+
+.cow-shadow-atlas-dock-tab.is-active {
+    color: var(--interactive-accent);
+    border-bottom-color: var(--interactive-accent);
+}
+
+.cow-shadow-atlas-dock-body {
+    padding-top: 4px;
+}
+
+.cow-shadow-atlas-share-dock h3 {
+    margin: 12px 0 8px;
+    font-size: 13px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.cow-shadow-atlas-share-dock-card {
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 8px;
+    background: var(--background-secondary);
+}
+
+.cow-shadow-atlas-share-dock-card.is-current {
+    border-color: var(--interactive-accent);
+    background: var(--background-primary-alt);
+}
+
+.cow-shadow-atlas-share-dock-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.cow-shadow-atlas-share-dock-info {
+    min-width: 0;
+    flex: 1;
+}
+
+.cow-shadow-atlas-share-dock-title {
+    font-weight: 600;
+    margin-bottom: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cow-shadow-atlas-share-dock-badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    padding: 2px 6px;
+    border-radius: 999px;
+    color: var(--text-muted);
+    background: var(--background-modifier-border);
+}
+
+.cow-shadow-atlas-share-dock-meta {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.cow-shadow-atlas-share-dock-file {
+    color: var(--text-faint);
+    font-size: 11px;
+    margin-bottom: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cow-shadow-atlas-share-dock-empty {
+    color: var(--text-muted);
+    font-size: 13px;
+    padding: 8px 0;
+}
+
+/* Row of compact icon buttons (reshare / close / transport controls). */
+.cow-shadow-atlas-dock-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.cow-shadow-atlas-dock-btn {
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background: var(--background-primary);
+    color: var(--text-normal);
+    cursor: pointer;
+    box-shadow: none;
+}
+.cow-shadow-atlas-dock-btn:hover {
+    border-color: var(--interactive-accent);
+    color: var(--interactive-accent);
+}
+.cow-shadow-atlas-dock-btn.is-active {
+    border-color: var(--interactive-accent);
+    color: var(--text-on-accent);
+    background: var(--interactive-accent);
+}
+.cow-shadow-atlas-dock-btn .svg-icon {
+    width: 16px;
+    height: 16px;
+}
+
+/* Video control block under the current-share card: the shared video is shown
+   here with native controls and acts as the playback sync master. */
+.cow-shadow-atlas-dock-video {
+    margin-top: 10px;
+}
+.cow-shadow-atlas-dock-video video {
+    width: 100%;
+    display: block;
+    border-radius: 6px;
+    background-color: var(--background-modifier-cover);
+}
+
+/* Inline "share" icon floated next to reading-mode blocks. Position is fed in
+   from JS via the --cow-shadow-atlas-x/y custom properties (it tracks a
+   scrolling element, so it cannot be expressed statically). */
+.cow-shadow-atlas-inline-share-icon {
+    position: fixed;
+    top: var(--cow-shadow-atlas-y, 0);
+    left: var(--cow-shadow-atlas-x, 0);
+    z-index: var(--layer-popover);
+    width: 22px;
+    height: 22px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--background-modifier-border);
+    background-color: var(--background-primary);
+    color: var(--text-normal);
+    border-radius: 6px;
+    padding: 0;
+    cursor: pointer;
+    box-shadow: var(--shadow-s);
+}
+.cow-shadow-atlas-inline-share-icon.is-visible {
+    display: inline-flex;
+}
+.cow-shadow-atlas-inline-share-icon:hover {
+    color: var(--interactive-accent);
+    border-color: var(--interactive-accent);
+}
+
+/* Single subtle frame drawn around the region a share icon will share (element,
+   media, or whole header section), shown while hovering that icon. Geometry is
+   measured in JS and passed in via the --cow-shadow-atlas-* custom properties. */
+.cow-shadow-atlas-share-highlight-frame {
+    position: fixed;
+    top: var(--cow-shadow-atlas-y, 0);
+    left: var(--cow-shadow-atlas-x, 0);
+    width: var(--cow-shadow-atlas-w, 0);
+    height: var(--cow-shadow-atlas-h, 0);
+    z-index: calc(var(--layer-popover) - 1);
+    display: none;
+    pointer-events: none;
+    border: 2px solid var(--interactive-accent);
+    border-radius: 6px;
+    background-color: hsla(var(--interactive-accent-hsl), 0.08);
+    box-sizing: border-box;
+}
+.cow-shadow-atlas-share-highlight-frame.is-visible {
+    display: block;
+}
+
+/* Map image preview shown instead of the bare filename for .samap links:
+   embeds in reading mode and the link-hover popover (see MapPreview). */
+.cow-shadow-atlas-map-embed {
+    display: block;
+    cursor: pointer;
+}
+.cow-shadow-atlas-link-preview {
+    padding: 4px;
+}
+.cow-shadow-atlas-map-preview-media {
+    display: block;
+    max-width: 100%;
+    object-fit: contain;
+    border-radius: 6px;
+}
+.cow-shadow-atlas-map-embed .cow-shadow-atlas-map-preview-media {
+    max-height: 400px;
+}
+.cow-shadow-atlas-link-preview .cow-shadow-atlas-map-preview-media {
+    max-height: 320px;
+}
+.cow-shadow-atlas-map-embed em,
+.cow-shadow-atlas-link-preview em {
+    color: var(--text-muted);
+}
+
+/* Layer-template rows in the settings tab. */
+.cow-shadow-atlas-layer-name-input {
+    flex: 1;
+}
+
+.cow-shadow-atlas-invisible {
+    visibility: hidden;
+}
+
+/* Pin icon settings (drop zone, grid of tiles). */
+.cow-shadow-atlas-pin-dropzone {
+    border: 2px dashed var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    padding: 16px;
+    text-align: center;
+    color: var(--text-muted);
+    cursor: pointer;
+    margin-bottom: 12px;
+}
+.cow-shadow-atlas-pin-dropzone.is-drop-target {
+    border-color: var(--interactive-accent);
+    color: var(--text-normal);
+}
+
+.cow-shadow-atlas-pin-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.cow-shadow-atlas-pin-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    background: var(--background-secondary);
+}
+.cow-shadow-atlas-pin-tile.is-dragging {
+    opacity: 0.5;
+}
+.cow-shadow-atlas-pin-tile.is-drop-target {
+    border-color: var(--interactive-accent);
+}
+
+.cow-shadow-atlas-pin-preview {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.cow-shadow-atlas-pin-preview img,
+.cow-shadow-atlas-pin-preview svg {
+    max-width: 100%;
+    max-height: 100%;
+}
+
+.cow-shadow-atlas-pin-tile-label {
+    font-size: var(--font-ui-smaller);
+    color: var(--text-muted);
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+}
+
+.cow-shadow-atlas-pin-tile-actions {
+    display: flex;
+    gap: 2px;
+}
+
+/* Markdown rendered into a map object's popover. Lives inside the map-viewer's
+   nested shadow root, which adopts copies of Obsidian's stylesheets (this file
+   included) plus the active theme's CSS variables. */
+.cow-shadow-atlas-popover-content {
+    background-color: var(--background-primary);
+    color: var(--text-normal);
+    padding: var(--size-4-3, 12px) var(--size-4-4, 16px);
+    font-family: var(--font-text, var(--font-interface));
+    font-size: var(--font-text-size, 15px);
+    line-height: var(--line-height-normal, 1.6);
+}

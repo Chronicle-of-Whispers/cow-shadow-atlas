@@ -1,0 +1,198 @@
+# Building Shadow Atlas
+
+This document describes how to build, watch, and test the two projects in this
+workspace. Every step has a copy‑pasteable command and a ready‑made script in
+[`scripts/`](scripts/).
+
+> TL;DR: run `npm run build` (or `scripts/build.ps1` / `scripts/build.sh`). It
+> type-checks with `tsc -noEmit` and then bundles with esbuild, producing
+> `main.js` and `www/mapviewer.bundle.js`.
+
+---
+
+## 1. The two projects
+
+| Project | Location | What it is | Build step |
+| --- | --- | --- | --- |
+| **Viewer (engine)** | `<workspace>/cow-shadow-atlas-viewer` | Vanilla JS ES‑module Three.js map renderer. Exposes the `<map-viewer>` custom element. | **None** — consumed directly as source. |
+| **Shadow Atlas (plugin)** | `<workspace>/cow-shadow-atlas` | TypeScript Obsidian plugin that **bundles the engine** and adds a local share server. | esbuild. |
+
+The engine has **no compile/bundle step of its own**. The plugin's esbuild config
+imports the engine source directly (via an `alias`) and bundles it in. The engine
+is the single source of truth; you never copy engine files into the plugin.
+
+### How the plugin finds the engine
+
+`esbuild.config.mjs` resolves the engine at:
+
+```
+process.env.MAPVIEWER_SRC ?? path.resolve(<plugin>, "../cow-shadow-atlas-viewer/src")
+```
+
+So by default the engine must sit at `<workspace>/cow-shadow-atlas-viewer` (a
+sibling of the `cow-shadow-atlas` plugin folder). Override the location with the
+`MAPVIEWER_SRC` environment variable if your layout differs.
+
+---
+
+## 2. Prerequisites
+
+- **Node.js 18+** and **npm** (the plugin targets `es2022`).
+- Plugin dependencies installed: `npm install` inside the plugin folder.
+- (Optional, only for engine tests) dependencies in `cow-shadow-atlas-viewer/tests`.
+
+The provided scripts run `npm install` automatically when `node_modules` is
+missing, so you usually do not need to install manually.
+
+---
+
+## 3. Build the plugin (the main artifact)
+
+From the **plugin folder**:
+
+```powershell
+# Windows / PowerShell
+npm run build
+```
+
+```bash
+# bash
+npm run build
+```
+
+Or use the wrapper scripts (recommended for agents — they handle `npm install`,
+the working directory, and exit codes):
+
+```powershell
+./scripts/build.ps1        # Windows
+```
+
+```bash
+./scripts/build.sh         # bash
+```
+
+To skip the type check during quick local iteration, invoke esbuild directly:
+
+```bash
+node esbuild.config.mjs production
+```
+
+### Outputs
+
+| File | Used by |
+| --- | --- |
+| `main.js` | The Obsidian plugin entry (CommonJS, Node/Electron). |
+| `www/mapviewer.bundle.js` | The standalone read‑only **player** page (ESM, browser). |
+
+A successful build exits with code **0**. Treat any non‑zero exit as a failure.
+
+### esbuild contexts (for reference)
+
+`esbuild.config.mjs` builds two bundles in one run:
+
+1. **main.js** — entry `src/main.ts`, format `cjs`, platform `node`.
+2. **www/mapviewer.bundle.js** — entry `src/player.entry.ts`, format `esm`,
+   platform `browser`.
+
+Both alias `mapviewer` → the engine's `map-viewer-element.js` and `three` → the
+engine's vendored `three.module.js` (so Three.js is deduped to one instance).
+
+---
+
+## 4. `npm run build` runs a type check first
+
+`package.json`'s `build` script runs `tsc -noEmit` **before** esbuild:
+
+```json
+"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production"
+```
+
+`scripts/build.ps1` / `scripts/build.sh` run `npm run build`, so they include the
+type check too. If `tsc` ever fails after a change, fix the type error rather
+than bypassing the gate — running esbuild directly
+(`node esbuild.config.mjs production`) skips the check entirely and should only
+be used for quick local iteration.
+
+---
+
+## 5. Watch / dev build
+
+For iterative work, run esbuild in watch mode (no minify, inline sourcemaps):
+
+```powershell
+node esbuild.config.mjs            # any arg other than "production" = watch
+```
+
+Wrapper scripts:
+
+```powershell
+./scripts/dev.ps1          # Windows (long‑running; Ctrl+C to stop)
+```
+
+```bash
+./scripts/dev.sh           # bash
+```
+
+The watcher rebuilds `main.js` and `www/mapviewer.bundle.js` on every change to
+the plugin **or** the engine source.
+
+---
+
+## 6. Tests & lint (engine)
+
+Automated tests live in the **engine** repo, not the plugin.
+
+```powershell
+# from cow-shadow-atlas-viewer/tests
+npm install        # first time only
+npm test           # node --test runner
+npm run lint       # eslint over src + tests
+```
+
+Wrapper script (resolves the engine path for you):
+
+```powershell
+./scripts/test-engine.ps1     # Windows
+```
+
+```bash
+./scripts/test-engine.sh      # bash
+```
+
+The plugin itself has no unit tests; validate it by building (section 3) and
+loading it in Obsidian.
+
+---
+
+## 7. Running the engine standalone (no plugin)
+
+The engine ships an `index.html` demo. Serve `cow-shadow-atlas-viewer/` over HTTP
+(ES modules need a server, not `file://`):
+
+```powershell
+# from cow-shadow-atlas-viewer/
+python scripts/startServer.py      # serves on http://localhost:8000
+```
+
+Then open `http://localhost:8000/index.html`.
+
+---
+
+## 8. Quick reference
+
+| Task | Command | Script |
+| --- | --- | --- |
+| Production build | `node esbuild.config.mjs production` | `scripts/build.ps1` / `.sh` |
+| Watch build | `node esbuild.config.mjs` | `scripts/dev.ps1` / `.sh` |
+| Engine tests | `cd cow-shadow-atlas-viewer/tests && npm test` | `scripts/test-engine.ps1` / `.sh` |
+| Engine lint | `cd cow-shadow-atlas-viewer/tests && npm run lint` | — |
+| Engine demo | `python cow-shadow-atlas-viewer/scripts/startServer.py` | — |
+
+### Common gotchas
+
+- `Cannot find module .../cow-shadow-atlas-viewer/src` → the engine folder is not
+  at the expected sibling path; set `MAPVIEWER_SRC` to the engine `src` folder.
+- Prod build **minifies**, so class names are mangled. To confirm something is in
+  the bundle, grep for string literals / method names, not class names.
+- Edits to engine files take effect in the plugin only after a rebuild (or while
+  the watcher is running).

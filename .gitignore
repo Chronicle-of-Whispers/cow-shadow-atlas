@@ -1,0 +1,42 @@
+# vscode
+.vscode 
+
+# Intellij
+*.iml
+.idea
+
+# npm
+node_modules
+
+# Don't include the compiled main.js file in the repo.
+# They should be uploaded to GitHub releases instead.
+main.js
+www/mapviewer.bundle.js
+
+# Packaged output of scripts/release.*
+release/
+
+# Exclude sourcemaps
+*.map
+
+# obsidian
+data.json
+.obsidian/
+
+# User data written by the plugin at runtime
+pins/
+
+# Local notes / scratch files
+TODO
+
+# Environment files
+.env
+.env.*
+
+# Logs
+*.log
+npm-debug.log*
+
+# Exclude macOS Finder (System Explorer) View States
+.DS_Store
+Thumbs.db

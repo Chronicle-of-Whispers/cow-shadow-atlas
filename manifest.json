@@ -1,0 +1,9 @@
+{
+	"id": "cow-shadow-atlas",
+	"name": "Chronicle of Whispers - Shadow Atlas",
+	"version": "1.0.0",
+	"minAppVersion": "1.8.7",
+	"description": "Run tabletop RPG battle maps from your vault with fog of war, pins, and a grid, and share maps, images, videos, or note excerpts live with players through a local web view on your network.",
+	"author": "ChriD",
+	"isDesktopOnly": true
+}
