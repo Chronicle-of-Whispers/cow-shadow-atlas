@@ -67,10 +67,16 @@ in real time.
 
 ## Building
 
-The plugin bundles the MapViewer engine from a sibling workspace folder. See
-[BUILDING.md](BUILDING.md) for the full setup. In short:
+The plugin bundles the MapViewer engine from
+[cow-shadow-atlas-viewer](https://github.com/Chronicle-of-Whispers/cow-shadow-atlas-viewer),
+which must be cloned as a sibling folder — this repository alone cannot produce
+`main.js`. See [BUILDING.md](BUILDING.md) for the full setup. In short:
 
 ```sh
+mkdir chronicle-of-whispers && cd chronicle-of-whispers
+git clone https://github.com/Chronicle-of-Whispers/cow-shadow-atlas-viewer.git
+git clone https://github.com/Chronicle-of-Whispers/cow-shadow-atlas.git
+cd cow-shadow-atlas
 npm install
 npm run build
 ```

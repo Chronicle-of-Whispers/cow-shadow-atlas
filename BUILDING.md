@@ -44,6 +44,24 @@ sibling of the `cow-shadow-atlas` plugin folder). Override the location with the
 The provided scripts run `npm install` automatically when `node_modules` is
 missing, so you usually do not need to install manually.
 
+### Getting both repositories
+
+The engine lives in its own public repository and is **not** vendored here, so a
+clone of this repository alone cannot produce `main.js`. Check both out as
+siblings first:
+
+```sh
+mkdir chronicle-of-whispers && cd chronicle-of-whispers
+git clone https://github.com/Chronicle-of-Whispers/cow-shadow-atlas-viewer.git
+git clone https://github.com/Chronicle-of-Whispers/cow-shadow-atlas.git
+cd cow-shadow-atlas
+npm install
+npm run build
+```
+
+That reproduces the `main.js`, `manifest.json` and `styles.css` published on the
+release page.
+
 ---
 
 ## 3. Build the plugin (the main artifact)

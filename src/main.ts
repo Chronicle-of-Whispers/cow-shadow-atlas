@@ -13,7 +13,6 @@ import { SettingTab } from './settings-tab';
 import { DEFAULT_PORT_RANGE } from './shared/constants.js';
 import { PinShapeStore, defaultPinShapes, reconcilePinShapes } from './pin-shape-store';
 import type { ServerApi, PinShapeDef } from './types/types';
-import * as fs from 'fs/promises';
 
 // User-configurable plugin settings. These control how the local server that
 // serves the player view binds to the network.
