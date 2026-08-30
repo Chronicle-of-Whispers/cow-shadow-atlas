@@ -38,11 +38,11 @@ export interface ServerApi {
   getMapObjects(mapId: string): Promise<unknown>;
   saveMapFog(mapId: string, data: FogData, liveView: boolean): Promise<void>;
   getMapFog(mapId: string): Promise<FogData | null>;
-  getMapImage(mapId: string): Promise<Uint8Array | ArrayBuffer | null>;
+  getMapImage(mapId: string): Promise<Uint8Array<ArrayBuffer> | null>;
   getMapImageFile?(mapId: string): Promise<string | null>;
   getMapImageMtime?(mapId: string): Promise<number>;
   saveMapThumbnail?(mapId: string, data: ArrayBuffer): Promise<void>;
-  getMapThumbnail?(mapId: string): Promise<Uint8Array | ArrayBuffer | null>;
+  getMapThumbnail?(mapId: string): Promise<Uint8Array<ArrayBuffer> | null>;
   getMapThumbnailMtime?(mapId: string): Promise<number>;
   isMapShared(mapId: string): boolean;
   forceMapUpdate(mapId: string): void;

@@ -71,7 +71,7 @@ export class InlineShareButtons extends Component {
         for (const leaf of leaves) {
             const view = leaf.view;
             if (!(view instanceof MarkdownView)) continue;
-            const preview = view.containerEl.querySelector('.markdown-preview-view') as HTMLElement | null;
+            const preview = view.containerEl.querySelector<HTMLElement>('.markdown-preview-view');
             if (!preview) continue;
             // Markers live on the main window's body, so a preview inside a popout
             // window would get icons placed with that window's viewport coordinates.
@@ -86,7 +86,7 @@ export class InlineShareButtons extends Component {
                 if (target.tagName.toLowerCase() === 'blockquote' && target.parentElement?.closest('blockquote')) return;
                 const rect = target.getBoundingClientRect();
                 if (rect.width <= 0 || rect.height <= 0) return;
-                const iconBtn = document.createElement('button');
+                const iconBtn = createEl('button');
                 iconBtn.type = 'button';
                 iconBtn.className = 'cow-shadow-atlas-inline-share-icon';
                 iconBtn.setAttribute('aria-label', this.plugin.label('shareInShadowAtlas'));
@@ -94,11 +94,11 @@ export class InlineShareButtons extends Component {
                 setIcon(iconBtn, 'screen-share');
                 iconBtn.addEventListener('mouseenter', () => this.showHighlight(target, preview));
                 iconBtn.addEventListener('mouseleave', () => this.hideHighlight());
-                iconBtn.addEventListener('click', async (evt) => {
+                iconBtn.addEventListener('click', (evt) => {
                     evt.preventDefault();
                     evt.stopPropagation();
                     this.hideHighlight();
-                    await this.shareElement(target, file);
+                    void this.shareElement(target, file);
                 });
                 document.body.appendChild(iconBtn);
                 this.markers.push({ target, button: iconBtn, container: preview, file });
@@ -194,7 +194,7 @@ export class InlineShareButtons extends Component {
     private ensureHighlightFrame(): HTMLDivElement
     {
         if (!this.highlightEl) {
-            const el = document.createElement('div');
+            const el = createDiv();
             el.className = 'cow-shadow-atlas-share-highlight-frame';
             document.body.appendChild(el);
             this.highlightEl = el;

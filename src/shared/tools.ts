@@ -1,32 +1,29 @@
-'use strict'
-
-
-function toAlphabetic(_numString)
+function toAlphabetic(_numString: string): string
 {
     let num = BigInt(_numString); // Support large numbers
     const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
     let result = '';
 
     while (num > 0) {
-      const remainder = Number(num % 26n); // Get the remainder for base-26
-      result = letters[remainder] + result;
-      num = num / 26n;
+        const remainder = Number(num % 26n); // Get the remainder for base-26
+        result = letters[remainder] + result;
+        num = num / 26n;
     }
 
     return result || 'A'; // Return 'A' if the number is zero
 }
 
-function generateRandomLetters(_length)
+function generateRandomLetters(_length: number): string
 {
     const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
     let result = '';
     for (let i = 0; i < _length; i++) {
-      result += letters.charAt(Math.floor(Math.random() * letters.length));
+        result += letters.charAt(Math.floor(Math.random() * letters.length));
     }
     return result;
 }
 
-function generateTimestampId(_date = new Date())
+function generateTimestampId(_date = new Date()): string
 {
     const year = _date.getFullYear();
     const month = String(_date.getMonth() + 1).padStart(2, '0');
@@ -41,7 +38,7 @@ function generateTimestampId(_date = new Date())
 
 // Letters-only id (base-26 timestamp plus 6 random letters) so it is safe to use
 // verbatim as a folder name and inside URLs.
-export function generateUniqueId(_date = new Date())
+export function generateUniqueId(_date = new Date()): string
 {
     return `${toAlphabetic(generateTimestampId(_date))}${generateRandomLetters(6)}`;
 }

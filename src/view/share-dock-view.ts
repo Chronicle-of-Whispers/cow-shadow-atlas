@@ -31,10 +31,10 @@ export class ShareDockView extends ItemView {
   async onOpen() {
     this.render();
     this.registerEvent(
-      this.app.workspace.on('cow-shadow-atlas-overlay-share-changed' as any, () => this.render()),
+      this.app.workspace.on('cow-shadow-atlas-overlay-share-changed', () => this.render()),
     );
     this.registerEvent(
-      this.app.workspace.on('cow-shadow-atlas-map-share-changed' as any, () => this.render()),
+      this.app.workspace.on('cow-shadow-atlas-map-share-changed', () => this.render()),
     );
   }
 
@@ -66,7 +66,7 @@ export class ShareDockView extends ItemView {
     parent: HTMLElement,
     icon: string,
     tooltip: string,
-    onClick: () => void,
+    onClick: () => void | Promise<void>,
     opts: { active?: boolean } = {},
   ): HTMLButtonElement {
     const btn = parent.createEl('button', { cls: 'cow-shadow-atlas-dock-btn' });
@@ -76,7 +76,7 @@ export class ShareDockView extends ItemView {
     setIcon(btn, icon);
     btn.addEventListener('click', (evt) => {
       evt.preventDefault();
-      onClick();
+      void onClick();
     });
     return btn;
   }
@@ -125,11 +125,10 @@ export class ShareDockView extends ItemView {
     bar.createSpan({ cls: 'cow-shadow-atlas-dock-address-text', text: `${info.ip}:${info.port}` });
     const copyIcon = bar.createSpan({ cls: 'cow-shadow-atlas-dock-address-copy' });
     setIcon(copyIcon, 'copy');
-    bar.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(info.url);
-        new Notice(this.plugin.label('shareDockAddressCopied'));
-      } catch { /* clipboard unavailable */ }
+    bar.addEventListener('click', () => {
+      void navigator.clipboard.writeText(info.url)
+        .then(() => { new Notice(this.plugin.label('shareDockAddressCopied')); })
+        .catch(() => { /* clipboard unavailable */ });
     });
   }
 

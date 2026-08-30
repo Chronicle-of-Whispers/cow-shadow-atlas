@@ -4,7 +4,7 @@ import path from "path";
 import fs from "fs/promises";
 import { existsSync } from "fs";
 import { fileURLToPath } from "url";
-import builtins from "builtin-modules";
+import { builtinModules as builtins } from "module";
 
 const banner =
 `/*

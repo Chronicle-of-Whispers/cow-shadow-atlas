@@ -405,6 +405,14 @@ body.cow-shadow-atlas-hide-status-bar .status-bar {
     color: var(--text-muted);
 }
 
+/* Custom, full-width blocks hosted inside a declarative setting row. */
+.cow-shadow-atlas-settings-block-row {
+    display: block;
+}
+.cow-shadow-atlas-settings-block {
+    margin-top: var(--size-4-2, 8px);
+}
+
 /* Layer-template rows in the settings tab. */
 .cow-shadow-atlas-layer-name-input {
     flex: 1;

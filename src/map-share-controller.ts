@@ -143,6 +143,6 @@ export class MapShareController {
 
     private notifyChanged()
     {
-        this.plugin.app.workspace.trigger('cow-shadow-atlas-map-share-changed' as any, {});
+        this.plugin.app.workspace.trigger('cow-shadow-atlas-map-share-changed', {});
     }
 }

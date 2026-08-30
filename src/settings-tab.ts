@@ -1,6 +1,7 @@
 import { App, Notice, PluginSettingTab, Setting, setIcon } from 'obsidian';
+import type { SettingDefinitionItem } from 'obsidian';
 import type CowShadowAtlas from './main';
-import type { LanguageSetting, LayerTemplate, MapStyleSetting, PortMode } from './main';
+import type { LayerTemplate } from './main';
 
 export class SettingTab extends PluginSettingTab
 {
@@ -20,182 +21,182 @@ export class SettingTab extends PluginSettingTab
         return n;
     }
 
-    display(): void
+    private portRangeHint(_value: number): string | void
     {
-        const { containerEl } = this;
-        containerEl.empty();
+        if (!Number.isInteger(_value) || _value < 1024 || _value > 65535)
+            return '1024 – 65535';
+    }
 
+    getSettingDefinitions(): SettingDefinitionItem[]
+    {
         const s = this.plugin.settings;
         const t = (k: string) => this.plugin.label(k);
 
-        new Setting(containerEl)
-            .setName(t('settingsLanguageName'))
-            .setDesc(t('settingsLanguageDesc'))
-            .addDropdown((dd) => dd
-                .addOption('auto', t('settingsLanguageAuto'))
-                .addOption('en-us', 'English (US)')
-                .addOption('de-at', 'Deutsch (AT)')
-                .setValue(s.language)
-                .onChange(async (v) => {
-                    s.language = v as LanguageSetting;
-                    await this.plugin.saveSettings();
-                    await this.plugin.loadLocales();
-                    new Notice(t('settingsLanguageUpdated'));
-                    this.display(); // re-render the settings tab in the new language
-                }));
+        return [
+            {
+                name: t('settingsLanguageName'),
+                desc: t('settingsLanguageDesc'),
+                control: {
+                    type: 'dropdown',
+                    key: 'language',
+                    // Endonyms and locale codes keep their own capitalization.
+                    options: { 'auto': t('settingsLanguageAuto'), 'en-us': 'English (US)', 'de-at': 'Deutsch (AT)' },
+                },
+            },
+            {
+                name: t('settingsMapStyleName'),
+                desc: t('settingsMapStyleDesc'),
+                control: {
+                    type: 'dropdown',
+                    key: 'mapStyle',
+                    options: { obsidian: t('settingsMapStyleObsidian'), default: t('settingsMapStyleDefault') },
+                },
+            },
+            {
+                type: 'group',
+                heading: t('settingsServerHeading'),
+                items: [
+                    {
+                        name: t('settingsPortModeName'),
+                        desc: t('settingsPortModeDesc'),
+                        control: {
+                            type: 'dropdown',
+                            key: 'portMode',
+                            options: { fixed: t('settingsPortModeFixed'), range: t('settingsPortModeRange') },
+                        },
+                    },
+                    {
+                        name: t('settingsPortName'),
+                        desc: t('settingsPortDesc'),
+                        visible: () => s.portMode === 'fixed',
+                        control: { type: 'number', key: 'fixedPort', defaultValue: 8000, placeholder: '8000', validate: (v) => this.portRangeHint(v) },
+                    },
+                    {
+                        name: t('settingsPortRangeStartName'),
+                        desc: t('settingsPortRangeStartDesc'),
+                        visible: () => s.portMode === 'range',
+                        control: { type: 'number', key: 'portRangeStart', defaultValue: 8000, placeholder: '8000', validate: (v) => this.portRangeHint(v) },
+                    },
+                    {
+                        name: t('settingsPortRangeEndName'),
+                        desc: t('settingsPortRangeEndDesc'),
+                        visible: () => s.portMode === 'range',
+                        control: { type: 'number', key: 'portRangeEnd', defaultValue: 8099, placeholder: '8099', validate: (v) => this.portRangeHint(v) },
+                    },
+                    {
+                        name: t('settingsLanName'),
+                        desc: t('settingsLanDesc'),
+                        control: { type: 'toggle', key: 'allowLanAccess' },
+                    },
+                ],
+            },
+            {
+                type: 'group',
+                heading: t('settingsMapDefaultsHeading'),
+                items: [
+                    {
+                        name: t('settingsDefaultLiveViewName'),
+                        desc: t('settingsDefaultLiveViewDesc'),
+                        control: { type: 'toggle', key: 'defaultLiveView' },
+                    },
+                    {
+                        name: t('settingsMapHistoryLimitName'),
+                        desc: t('settingsMapHistoryLimitDesc'),
+                        control: { type: 'number', key: 'mapShareHistoryLimit', defaultValue: 5, min: 1, max: 100 },
+                    },
+                    {
+                        name: t('settingsOverlayHistoryLimitName'),
+                        desc: t('settingsOverlayHistoryLimitDesc'),
+                        control: { type: 'number', key: 'overlayShareHistoryLimit', defaultValue: 5, min: 1, max: 100 },
+                    },
+                    {
+                        name: t('settingsInlineShareButtonName'),
+                        desc: t('settingsInlineShareButtonDesc'),
+                        control: { type: 'toggle', key: 'showInlineShareButton' },
+                    },
+                ],
+            },
+            {
+                type: 'group',
+                heading: t('settingsLayerTemplatesHeading'),
+                items: [{
+                    name: '',
+                    desc: t('settingsLayerTemplatesDesc'),
+                    searchable: false,
+                    render: (setting) => this.renderLayerTemplates(setting),
+                }],
+            },
+            {
+                type: 'group',
+                heading: t('settingsPinShapesHeading'),
+                items: [{
+                    name: '',
+                    desc: t('settingsPinShapesDesc'),
+                    searchable: false,
+                    render: (setting) => this.renderPinShapes(setting),
+                }],
+            },
+            {
+                type: 'group',
+                heading: t('settingsOtherHeading'),
+                items: [
+                    {
+                        name: t('settingsApplyChangesName'),
+                        desc: t('settingsApplyChangesDesc'),
+                        render: (setting) => {
+                            setting.addButton((b) => b
+                                .setButtonText(t('settingsRestartServer'))
+                                .setCta()
+                                .onClick(() => {
+                                    if (s.portMode === 'range' && s.portRangeEnd < s.portRangeStart) {
+                                        new Notice(t('settingsPortRangeInvalid'));
+                                        return;
+                                    }
+                                    void this.plugin.restartServer().then(() => this.update());
+                                }));
+                        },
+                    },
+                    {
+                        name: t('settingsCurrentAddressName'),
+                        desc: `${t('settingsCurrentAddressDesc')} ${this.plugin.getCowShadowAtlasServer()?.getShareInfo()?.url ?? ''}`,
+                        visible: () => !!this.plugin.getCowShadowAtlasServer(),
+                    },
+                ],
+            },
+        ];
+    }
 
-        new Setting(containerEl)
-            .setName(t('settingsMapStyleName'))
-            .setDesc(t('settingsMapStyleDesc'))
-            .addDropdown((dd) => dd
-                .addOption('obsidian', t('settingsMapStyleObsidian'))
-                .addOption('default', t('settingsMapStyleDefault'))
-                .setValue(s.mapStyle)
-                .onChange(async (v) => {
-                    s.mapStyle = v as MapStyleSetting;
-                    await this.plugin.saveSettings();
-                    this.plugin.applyMapStyleToOpenViews();
-                }));
+    /** Persist a declarative control's value and run the setting's side effects. */
+    async setControlValue(_key: string, _value: unknown): Promise<void>
+    {
+        (this.plugin.settings as unknown as Record<string, unknown>)[_key] = _value;
+        await this.plugin.saveSettings();
 
-        new Setting(containerEl).setName(t('settingsServerHeading')).setHeading();
-
-        new Setting(containerEl)
-            .setName(t('settingsPortModeName'))
-            .setDesc(t('settingsPortModeDesc'))
-            .addDropdown((dd) => dd
-                .addOption('fixed', t('settingsPortModeFixed'))
-                .addOption('range', t('settingsPortModeRange'))
-                .setValue(s.portMode)
-                .onChange(async (v) => {
-                    s.portMode = v as PortMode;
-                    await this.plugin.saveSettings();
-                    this.display(); // re-render so the relevant port fields show
-                }));
-
-        if (s.portMode === 'fixed') {
-            new Setting(containerEl)
-                .setName(t('settingsPortName'))
-                .setDesc(t('settingsPortDesc'))
-                .addText((tx) => tx
-                    .setPlaceholder('8000')
-                    .setValue(String(s.fixedPort))
-                    .onChange(async (v) => {
-                        const n = this.parsePort(v);
-                        if (n != null) { s.fixedPort = n; await this.plugin.saveSettings(); }
-                    }));
-        } else {
-            new Setting(containerEl)
-                .setName(t('settingsPortRangeStartName'))
-                .setDesc(t('settingsPortRangeStartDesc'))
-                .addText((tx) => tx
-                    .setPlaceholder('8000')
-                    .setValue(String(s.portRangeStart))
-                    .onChange(async (v) => {
-                        const n = this.parsePort(v);
-                        if (n != null) { s.portRangeStart = n; await this.plugin.saveSettings(); }
-                    }));
-
-            new Setting(containerEl)
-                .setName(t('settingsPortRangeEndName'))
-                .setDesc(t('settingsPortRangeEndDesc'))
-                .addText((tx) => tx
-                    .setPlaceholder('8099')
-                    .setValue(String(s.portRangeEnd))
-                    .onChange(async (v) => {
-                        const n = this.parsePort(v);
-                        if (n != null) { s.portRangeEnd = n; await this.plugin.saveSettings(); }
-                    }));
+        switch (_key) {
+            case 'language':
+                await this.plugin.loadLocales();
+                new Notice(this.plugin.label('settingsLanguageUpdated'));
+                this.update(); // re-render the settings tab in the new language
+                break;
+            case 'mapStyle':
+                this.plugin.applyMapStyleToOpenViews();
+                break;
+            case 'showInlineShareButton':
+                this.plugin.onInlineShareButtonSettingChanged();
+                break;
+            case 'portMode':
+                // Shows/hides the fixed-port vs. port-range fields.
+                this.refreshDomState();
+                break;
         }
+    }
 
-        new Setting(containerEl)
-            .setName(t('settingsLanName'))
-            .setDesc(t('settingsLanDesc'))
-            .addToggle((tg) => tg
-                .setValue(s.allowLanAccess)
-                .onChange(async (v) => {
-                    s.allowLanAccess = v;
-                    await this.plugin.saveSettings();
-                }));
-
-        new Setting(containerEl).setName(t('settingsMapDefaultsHeading')).setHeading();
-
-        new Setting(containerEl)
-            .setName(t('settingsDefaultLiveViewName'))
-            .setDesc(t('settingsDefaultLiveViewDesc'))
-            .addToggle((tg) => tg
-                .setValue(s.defaultLiveView)
-                .onChange(async (v) => {
-                    s.defaultLiveView = v;
-                    await this.plugin.saveSettings();
-                }));
-
-        new Setting(containerEl)
-            .setName(t('settingsMapHistoryLimitName'))
-            .setDesc(t('settingsMapHistoryLimitDesc'))
-            .addText((tx) => tx
-                .setPlaceholder('5')
-                .setValue(String(s.mapShareHistoryLimit ?? 5))
-                .onChange(async (v) => {
-                    const n = parseInt(v, 10);
-                    if (!isNaN(n) && n > 0) {
-                        s.mapShareHistoryLimit = Math.min(100, n);
-                        await this.plugin.saveSettings();
-                    }
-                }));
-
-        new Setting(containerEl)
-            .setName(t('settingsOverlayHistoryLimitName'))
-            .setDesc(t('settingsOverlayHistoryLimitDesc'))
-            .addText((tx) => tx
-                .setPlaceholder('5')
-                .setValue(String(s.overlayShareHistoryLimit ?? 5))
-                .onChange(async (v) => {
-                    const n = parseInt(v, 10);
-                    if (!isNaN(n) && n > 0) {
-                        s.overlayShareHistoryLimit = Math.min(100, n);
-                        await this.plugin.saveSettings();
-                    }
-                }));
-
-        new Setting(containerEl)
-            .setName(t('settingsInlineShareButtonName'))
-            .setDesc(t('settingsInlineShareButtonDesc'))
-            .addToggle((tg) => tg
-                .setValue(!!s.showInlineShareButton)
-                .onChange(async (v) => {
-                    s.showInlineShareButton = v;
-                    await this.plugin.saveSettings();
-                    this.plugin.onInlineShareButtonSettingChanged();
-                }));
-
-        this.renderLayerTemplates(containerEl);
-
-        this.renderPinShapes(containerEl);
-
-        new Setting(containerEl).setName(t('settingsOtherHeading')).setHeading();
-
-        new Setting(containerEl)
-            .setName(t('settingsApplyChangesName'))
-            .setDesc(t('settingsApplyChangesDesc'))
-            .addButton((b) => b
-                .setButtonText(t('settingsRestartServer'))
-                .setCta()
-                .onClick(async () => {
-                    if (s.portMode === 'range' && s.portRangeEnd < s.portRangeStart) {
-                        new Notice(t('settingsPortRangeInvalid'));
-                        return;
-                    }
-                    await this.plugin.restartServer();
-                    this.display(); // refresh the status line below
-                }));
-
-        // current status line
-        const info = this.plugin.getCowShadowAtlasServer()?.getShareInfo?.();
-        if (info) {
-            new Setting(containerEl)
-                .setName(t('settingsCurrentAddressName'))
-                .setDesc(`${t('settingsCurrentAddressDesc')} ${info.url}`);
-        }
+    // Turn a declarative setting row into a full-width block and return the element
+    // custom UI should be drawn into.
+    private createBlockHost(_setting: Setting): HTMLElement
+    {
+        _setting.settingEl.addClass('cow-shadow-atlas-settings-block-row');
+        return _setting.settingEl.createDiv({ cls: 'cow-shadow-atlas-settings-block' });
     }
 
     // ── Layer templates ─────────────────────────────────────────────────────────
@@ -248,25 +249,26 @@ export class SettingTab extends PluginSettingTab
         await this.commitCombined(combined);
     }
 
-    private renderLayerTemplates(containerEl: HTMLElement): void
+    private renderLayerTemplates(_setting: Setting): () => void
     {
         const s = this.plugin.settings;
         const t = (k: string) => this.plugin.label(k);
 
-        new Setting(containerEl).setName(t('settingsLayerTemplatesHeading')).setHeading();
-        new Setting(containerEl).setDesc(t('settingsLayerTemplatesDesc'));
-
-        const listEl = containerEl.createDiv();
+        // Hosted inside the row itself: content appended to the group's listEl is
+        // wiped when the declarative renderer rebuilds the group's items.
+        const host = this.createBlockHost(_setting);
+        const listEl = host.createDiv();
         this.renderTemplateRows(listEl);
 
-        new Setting(containerEl)
+        new Setting(host)
             .addButton((b) => b
                 .setButtonText(t('settingsAddLayer'))
-                .onClick(async () => {
+                .onClick(() => {
                     s.layerTemplates.push({ name: `Layer ${s.layerTemplates.length + 1}`, visible: true, playerVisible: true });
-                    await this.plugin.saveSettings();
-                    this.renderTemplateRows(listEl);
+                    void this.plugin.saveSettings().then(() => this.renderTemplateRows(listEl));
                 }));
+
+        return () => host.remove();
     }
 
     private renderTemplateRows(listEl: HTMLElement): void
@@ -347,19 +349,18 @@ export class SettingTab extends PluginSettingTab
 
     // ── Pin shapes ─────────────────────────────────────────────────────────────
 
-    private renderPinShapes(containerEl: HTMLElement): void
+    private renderPinShapes(_setting: Setting): () => void
     {
         const t = (k: string) => this.plugin.label(k);
 
-        new Setting(containerEl).setName(t('settingsPinShapesHeading')).setHeading();
-        new Setting(containerEl).setDesc(t('settingsPinShapesDesc'));
+        const containerEl = this.createBlockHost(_setting);
 
         const dropzone = containerEl.createDiv({ cls: 'cow-shadow-atlas-pin-dropzone' });
         dropzone.setText(t('settingsPinDropHint'));
         dropzone.setAttribute('tabindex', '0');
         dropzone.setAttribute('role', 'button');
 
-        const fileInput = containerEl.createEl('input', { type: 'file' }) as HTMLInputElement;
+        const fileInput = containerEl.createEl('input', { type: 'file' });
         fileInput.accept = '.svg,image/*';
         fileInput.multiple = true;
         fileInput.addClass('cow-shadow-atlas-invisible');
@@ -387,11 +388,15 @@ export class SettingTab extends PluginSettingTab
         new Setting(containerEl)
             .addButton((b) => b
                 .setButtonText(t('settingsPinResetDefaults'))
-                .onClick(async () => {
-                    await this.plugin.resetPinShapesToDefaults();
-                    this.plugin.applyPinShapesToOpenViews();
-                    this.renderPinTiles(gridEl);
+                .onClick(() => {
+                    void (async () => {
+                        await this.plugin.resetPinShapesToDefaults();
+                        this.plugin.applyPinShapesToOpenViews();
+                        this.renderPinTiles(gridEl);
+                    })();
                 }));
+
+        return () => containerEl.remove();
     }
 
     // Read every dropped/selected file, validate + upload it via
@@ -465,10 +470,12 @@ export class SettingTab extends PluginSettingTab
             const removeBtn = actions.createEl('button', { cls: 'clickable-icon' });
             setIcon(removeBtn, 'trash');
             removeBtn.setAttribute('aria-label', t('settingsPinRemove'));
-            removeBtn.addEventListener('click', async () => {
-                await this.plugin.removePinShape(pin.id);
-                this.plugin.applyPinShapesToOpenViews();
-                this.renderPinTiles(gridEl);
+            removeBtn.addEventListener('click', () => {
+                void (async () => {
+                    await this.plugin.removePinShape(pin.id);
+                    this.plugin.applyPinShapesToOpenViews();
+                    this.renderPinTiles(gridEl);
+                })();
             });
 
             // Drag-and-drop reorder (mouse); the arrow buttons above cover

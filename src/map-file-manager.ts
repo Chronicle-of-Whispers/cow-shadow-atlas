@@ -1,15 +1,16 @@
-import * as path from 'path';
 import { Component, Notice, TFile, TFolder, normalizePath } from 'obsidian';
 import type CowShadowAtlas from './main';
 import { View, VIEW_TYPE_COW_SHADOW_ATLAS_VIEW } from './view/view';
 import { createMapThumbnail } from './view/map-preview';
-import { mimeTypeForExtension } from './shared/mime.js';
+import { mimeTypeForExtension } from './shared/mime';
+import { dirName, extName } from './shared/vault-fs';
+import type { MapDefinition, MapObjects } from './server/map-store';
 
 /** The ObjectLayer JSON written as a new map's initial object graph. */
-type LayerTemplateData = {
+type LayerTemplateData = MapObjects & {
     layerName: string;
     layerDefs: Array<{ id: string; name: string; visible: boolean; locked: boolean; playerVisible: boolean }>;
-    objects: unknown[];
+    objects: never[];
     meta: { fogPosition: number; fogVisible: boolean };
 };
 
@@ -58,16 +59,17 @@ export class MapFileManager extends Component {
         for (const _file of mapDefinitionFiles) {
             try {
                 const content = await this.plugin.app.vault.cachedRead(_file);
-                const mapDefinitionObject = JSON.parse(content);
-                if (!mapDefinitionObject?.id) {
+                const mapDefinitionObject = JSON.parse(content) as MapDefinition;
+                const mapId = mapDefinitionObject?.id;
+                if (!mapId) {
                     console.warn(`Shadow Atlas: map definition '${_file.path}' has no id — skipped.`);
                     continue;
                 }
-                if (!this.plugin.getCowShadowAtlasServer()?.registerMap(mapDefinitionObject.id, _file.path)) {
+                if (!this.plugin.getCowShadowAtlasServer()?.registerMap(mapId, _file.path)) {
                     console.warn(`Shadow Atlas: map definition '${_file.path}' could not be registered (unusable id or no server) — skipped.`);
                     continue;
                 }
-                this.plugin.app.workspace.trigger('cow-shadow-atlas-samap-ready', { id: mapDefinitionObject.id });
+                this.plugin.app.workspace.trigger('cow-shadow-atlas-samap-ready', { id: mapId });
             } catch (e) {
                 console.error(`Shadow Atlas: failed to read/parse map definition '${_file.path}':`, e);
             }
@@ -115,7 +117,7 @@ export class MapFileManager extends Component {
         // copy of the resources so they become fully independent maps.
         this.registerEvent(this.plugin.app.vault.on('create', (_file) => {
             if (_file instanceof TFile && _file.extension === 'samap') {
-                this.handlePossibleMapCopy(_file);
+                void this.handlePossibleMapCopy(_file);
             }
         }));
 
@@ -126,7 +128,7 @@ export class MapFileManager extends Component {
         this.registerEvent(this.plugin.app.vault.on('rename', (_file, _oldPath) => {
             if (_file instanceof TFile && _file.extension === 'samap') {
                 const server = this.plugin.getCowShadowAtlasServer();
-                if (path.dirname(_file.path) !== path.dirname(_oldPath))
+                if (dirName(_file.path) !== dirName(_oldPath))
                     void server?.moveMap(_oldPath, _file.path)
                         .catch((e: unknown) => console.error(`Shadow Atlas: failed to move map resources to '${_file.path}':`, e));
                 else
@@ -177,8 +179,8 @@ export class MapFileManager extends Component {
             const content = await this.plugin.app.vault.read(_file);
             if (!content) return; // empty file – nothing to copy yet
 
-            let def: { id?: string };
-            try { def = JSON.parse(content); }
+            let def: MapDefinition;
+            try { def = JSON.parse(content) as MapDefinition; }
             catch { return; } // not (yet) valid JSON – ignore
 
             const id = def?.id;
@@ -200,7 +202,7 @@ export class MapFileManager extends Component {
             // process() re-reads and writes atomically, so a concurrent writer
             // (e.g. the server persisting a map-image change) can't be clobbered.
             await this.plugin.app.vault.process(_file, (_data) => {
-                const current = _data ? JSON.parse(_data) : def;
+                const current = _data ? JSON.parse(_data) as MapDefinition : def;
                 current.id = newId;
                 return JSON.stringify(current, null, '\t');
             });
@@ -302,7 +304,7 @@ export class MapFileManager extends Component {
 
     async getNextUntitledFileName(_parentFolder: string): Promise<string>
     {
-        // path.join would create a path which is not compatible with getAbstractFileByPath.
+        // Joining with node's path would create a path which is not compatible with getAbstractFileByPath.
         const baseFileNameAndFolder = _parentFolder ? _parentFolder + '/Untitled' : 'Untitled';
         let index = 0;
 
@@ -317,11 +319,12 @@ export class MapFileManager extends Component {
 
     async fileDropped(_id: string | null, _type: number, _filename: string, _data: ArrayBuffer[])
     {
+        if (!_id) return;
         await this.plugin.getCowShadowAtlasServer()?.addFileToMap(_id, _type, _filename, _data);
 
         // A map image (type 0) drives the link/embed preview thumbnail too; a
         // failed generation here must not affect the drop itself.
-        if (_id && _type === 0) await this.generateMapThumbnail(_id, _filename, _data);
+        if (_type === 0) await this.generateMapThumbnail(_id, _filename, _data);
 
         // inform the views that a new samap file was dropped and is ready for usage
         this.plugin.app.workspace.trigger('cow-shadow-atlas-samap-ready', { id: _id });
@@ -330,8 +333,8 @@ export class MapFileManager extends Component {
     private async generateMapThumbnail(_id: string, _filename: string, _data: ArrayBuffer[])
     {
         try {
-            const mime = mimeTypeForExtension(path.extname(_filename).toLowerCase(), 'image/jpeg');
-            const blob = new Blob(_data as BlobPart[], { type: mime });
+            const mime = mimeTypeForExtension(extName(_filename).toLowerCase(), 'image/jpeg');
+            const blob = new Blob(_data, { type: mime });
             const thumbnail = await createMapThumbnail(blob);
             if (thumbnail) await this.plugin.getCowShadowAtlasServer()?.saveMapThumbnail(_id, thumbnail);
         } catch (e) {

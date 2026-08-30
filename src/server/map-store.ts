@@ -1,43 +1,73 @@
-'use strict'
-
-import * as fs from "fs/promises";
-import * as path from "path";
-import { generateUniqueId } from '../shared/tools.js';
+import { joinPath, baseName } from '../shared/vault-fs';
+import type { VaultFs } from '../shared/vault-fs';
+import type { MapRegistry } from './map-registry';
+import { generateUniqueId } from '../shared/tools';
 
 // Generated preview image (downscaled copy of the base map), used for link/embed
 // previews so those don't have to load the full-size map image.
 const THUMBNAIL_FILE = 'thumbnail.webp';
 
+export interface MapDefinition
+{
+    id?: string;
+    map?: { file?: string };
+    [key: string]: unknown;
+}
+
+/** Raw grayscale fog mask: width, height and `w * h` alpha bytes. */
+export interface FogData
+{
+    w: number;
+    h: number;
+    d: ArrayBuffer;
+}
+
+export interface LayerDef
+{
+    id?: string;
+    playerVisible?: boolean;
+    [key: string]: unknown;
+}
+
+/** The MapViewer engine's persisted object graph (objects.json). */
+export interface MapObjects
+{
+    layerDefs?: LayerDef[];
+    objects?: { layer?: string; [key: string]: unknown }[];
+    meta?: { fogPosition?: number; [key: string]: unknown };
+    [key: string]: unknown;
+}
+
 /**
- * Reads and writes every per-map artefact on disk: the `.samap` definition file,
- * the base map image, the fog mask (fog.bin), and the MapViewer object graph
- * (objects.json). Resolution of resource paths is delegated to the
+ * Reads and writes every per-map artefact in the vault: the `.samap` definition
+ * file, the base map image, the fog mask (fog.bin), and the MapViewer object graph
+ * (objects.json). All I/O goes through {@link VaultFs} (Obsidian's DataAdapter);
+ * resolution of resource paths is delegated to the
  * {@link MapRegistry}; live-update notifications are forwarded through the
  * injected `onMapDataChanged` callback so this layer stays free of websocket logic.
  */
 export class MapStore
 {
-    constructor(_registry, _vaultPath, _onMapDataChanged)
-    {
-        this.registry = _registry;
-        this.vaultPath = _vaultPath;
-        // (mapId) => void — invoked after a live save so the share layer can notify clients.
-        this.onMapDataChanged = _onMapDataChanged || (() => {});
+    // Cache of parsed map definition (.samap) objects keyed by mapId, validated
+    // by file mtime. A single map load otherwise re-reads + re-parses the same
+    // .samap several times (DM reload, /definition fetch, image lookup).
+    private readonly defCache = new Map<string, { mtimeMs: number; obj: MapDefinition }>();
 
-        // Cache of parsed map definition (.samap) objects keyed by mapId, validated
-        // by file mtime. A single map load otherwise re-reads + re-parses the same
-        // .samap several times (DM reload, /definition fetch, image lookup).
-        this._defCache = new Map();
+    // One serialized write chain per map id — see queueWrite().
+    private readonly writeChains = new Map<string, Promise<unknown>>();
 
-        // One serialized write chain per map id — see _queueWrite().
-        this._writeChains = new Map();
-    }
+    constructor(
+        private readonly registry: MapRegistry,
+        private readonly vfs: VaultFs,
+        /** Invoked after a live save so the share layer can notify clients. */
+        private readonly onMapDataChanged: (_mapId: string) => void = () => { /* no-op */ },
+    ) {}
 
     /** Drop all cached state for a map (called when it is deleted or moved away). */
-    forget(_mapId)
+    forget(_mapId: string): void
     {
-        this._defCache.delete(_mapId);
-        this._writeChains.delete(_mapId);
+        this.defCache.delete(_mapId);
+        this.writeChains.delete(_mapId);
     }
 
     /**
@@ -45,54 +75,53 @@ export class MapStore
      * The viewer's autosave can fire again while a save is still in flight, and two
      * concurrent writers on the same file would interleave into a corrupt result.
      */
-    _queueWrite(_mapId, _task)
+    private queueWrite(_mapId: string, _task: () => Promise<void>): Promise<void>
     {
-        const previous = this._writeChains.get(_mapId) ?? Promise.resolve();
+        const previous = this.writeChains.get(_mapId) ?? Promise.resolve();
         const next = previous.then(_task, _task);
         // Keep the chain alive even after a failed task, but never let the stored
         // promise itself become an unhandled rejection.
-        this._writeChains.set(_mapId, next.catch(() => {}));
+        this.writeChains.set(_mapId, next.catch(() => { /* reported by the caller */ }));
         return next;
     }
 
     /**
-     * Write via a temporary file and rename it into place. A plain writeFile leaves
-     * a truncated file behind when it is interrupted (crash, cloud sync), which for
-     * objects.json means the whole object graph is silently lost on the next load.
+     * Write via a temporary file and move it into place.
+     * See VaultFs.writeAtomic() for why a plain write is not enough — and why this
+     * must only ever target files inside the hidden resource folder.
      */
-    async _writeFileAtomic(_filePath, _content)
+    private writeResourceAtomic(_filePath: string, _content: string | ArrayBufferView): Promise<void>
     {
-        const tmpPath = `${_filePath}.${process.pid}.tmp`;
-        try
-        {
-            await fs.writeFile(tmpPath, _content);
-            await fs.rename(tmpPath, _filePath);
-        }
-        catch (e)
-        {
-            await fs.rm(tmpPath, { force: true }).catch(() => {});
-            throw e;
-        }
+        return this.vfs.writeAtomic(_filePath, _content);
     }
 
-    async addMap(_folder, _fileName, _id = generateUniqueId())
+    /**
+     * Write a map's `.samap` definition. Unlike the resource files this is a real,
+     * Obsidian-indexed vault file, so it is written in place: renaming a temp file
+     * onto it makes Obsidian report the old file as deleted, and the plugin's own
+     * delete handler would then wipe the map's resource folder.
+     */
+    private writeMapDefinition(_filePath: string, _content: string): Promise<void>
+    {
+        return this.vfs.writeText(_filePath, _content);
+    }
+
+    async addMap(_folder: string, _fileName: string, _id: string = generateUniqueId()): Promise<string>
     {
         // Generate a "hidden" folder for the map data (hidden in Obsidian via the
         // leading dot). This folder holds all resources for the map.
-        await fs.mkdir(path.join(this.vaultPath, _folder, '.cow-shadow-atlas', _id), { recursive: true });
+        await this.vfs.mkdir(joinPath(_folder, '.cow-shadow-atlas', _id));
 
         // Possible future additions to the definition: transformation data for the
         // map image (rotation) and for the scene (scale, position).
-        const mapDefinitionObject = {
+        const mapDefinitionObject: MapDefinition = {
             id: _id,
-            map: {
-                file: ''
-            }
+            map: { file: '' },
         };
 
         // The .samap file itself was already created via Obsidian; (over)write its content.
-        await this._writeFileAtomic(
-            path.join(this.vaultPath, _folder, _fileName + '.samap'),
+        await this.writeMapDefinition(
+            joinPath(_folder, _fileName + '.samap'),
             JSON.stringify(mapDefinitionObject, null, '\t'),
         );
 
@@ -111,7 +140,7 @@ export class MapStore
      * Obsidian's "Make a copy", which would otherwise leave both files sharing the
      * same id and resource folder.
      */
-    async duplicateMap(_sourceId, _newFilePath)
+    async duplicateMap(_sourceId: string, _newFilePath: string): Promise<string>
     {
         const newId = generateUniqueId();
         const sourceResourcePath = this.registry.getResourcePath(_sourceId);
@@ -119,146 +148,128 @@ export class MapStore
         // Register first so getResourcePath() can resolve the new id's folder.
         this.registry.register(newId, _newFilePath);
         const newResourcePath = this.registry.getResourcePath(newId);
+        if (!newResourcePath) return newId;
 
         try {
             if (sourceResourcePath) {
                 // Recursively copy the source's resources into the new folder.
-                await fs.cp(sourceResourcePath, newResourcePath, { recursive: true });
+                await this.vfs.copyDir(sourceResourcePath, newResourcePath);
             } else {
-                await fs.mkdir(newResourcePath, { recursive: true });
+                await this.vfs.mkdir(newResourcePath);
             }
         } catch (e) {
             // Even if the copy fails (e.g. the source had no resources yet), make
             // sure the new map has its own (empty) resource folder.
             console.error('Shadow Atlas: failed to copy map resources:', e);
-            await fs.mkdir(newResourcePath, { recursive: true }).catch(() => {});
+            await this.vfs.mkdir(newResourcePath).catch(() => { /* nothing else we can do */ });
         }
 
         return newId;
     }
 
-    async addFileToMap(_mapId, _type, _filename, _data)
+    async addFileToMap(_mapId: string, _type: number, _filename: string, _data: ArrayBuffer[]): Promise<void>
     {
-        switch (_type)
-        {
-            // A map image, replacing the current one. Adding a new map image resets
-            // the fog of war (the old mask won't fit a different image).
-            case 0:
-                await this.updateMapImageForMap(_mapId, _filename, _data);
-                break;
-
-            // TODO: other files attached to the map become movable/resizable objects
-            // residing beneath the fog layer.
-            case 1:
-                break;
-        }
+        // Type 0 is a map image, replacing the current one. Adding a new map image
+        // resets the fog of war (the old mask won't fit a different image).
+        // TODO: other types become movable/resizable objects beneath the fog layer.
+        if (_type === 0)
+            await this.updateMapImageForMap(_mapId, _filename, _data);
     }
 
-    async getMapDefinitionObject(_mapId)
+    async getMapDefinitionObject(_mapId: string): Promise<MapDefinition | null>
     {
         const registeredMap = this.registry.findById(_mapId);
         if (!registeredMap)
             return null;
-        const mapDefinitionFilePath = path.join(this.vaultPath, registeredMap.filePath);
+        const mapDefinitionFilePath = registeredMap.filePath;
         // Return a cached parse if the file is unchanged. Hand back a deep copy so
         // callers (e.g. updateMapImageForMap) can mutate freely without corrupting
         // the cached object.
-        let raw;
-        let stat;
-        try
-        {
-            stat = await fs.stat(mapDefinitionFilePath);
-            const cached = this._defCache.get(_mapId);
-            if (cached && cached.mtimeMs === stat.mtimeMs)
-                return JSON.parse(JSON.stringify(cached.obj));
-            raw = await fs.readFile(mapDefinitionFilePath, 'utf8');
-        }
-        catch (e)
+        const stat = await this.vfs.stat(mapDefinitionFilePath);
+        if (!stat)
         {
             // Definition deleted or unreadable: behave like an unknown map instead of
             // rejecting out of the caller (which would leave the view blank).
+            console.error('Shadow Atlas: failed to read the map definition:', mapDefinitionFilePath);
+            return null;
+        }
+        const cached = this.defCache.get(_mapId);
+        if (cached && cached.mtimeMs === stat.mtimeMs)
+            return JSON.parse(JSON.stringify(cached.obj)) as MapDefinition;
+
+        let raw: string;
+        try
+        {
+            raw = await this.vfs.readText(mapDefinitionFilePath);
+        }
+        catch (e)
+        {
             console.error('Shadow Atlas: failed to read the map definition:', e);
             return null;
         }
-        let mapDefinitionObject;
+
+        let mapDefinitionObject: MapDefinition;
         try
         {
-            mapDefinitionObject = JSON.parse(raw);
+            mapDefinitionObject = JSON.parse(raw) as MapDefinition;
         }
         catch (e)
         {
             console.error('Shadow Atlas: failed to parse the map definition:', e);
             return null;
         }
-        this._defCache.set(_mapId, { mtimeMs: stat.mtimeMs, obj: mapDefinitionObject });
-        return JSON.parse(JSON.stringify(mapDefinitionObject));
+        this.defCache.set(_mapId, { mtimeMs: stat.mtimeMs, obj: mapDefinitionObject });
+        return JSON.parse(JSON.stringify(mapDefinitionObject)) as MapDefinition;
     }
 
-    async updateMapDefinitionFile(_mapId, _mapDefinitionObject)
+    async updateMapDefinitionFile(_mapId: string, _mapDefinitionObject: MapDefinition): Promise<void>
     {
         const registeredMap = this.registry.findById(_mapId);
         if (!registeredMap)
             return;
-        const mapDefinitionFilePath = path.join(this.vaultPath, registeredMap.filePath);
-        // Same protection the object/fog writes get: serialized per map so a live-view
-        // save and an image swap cannot interleave, and atomic so an interrupted write
-        // never truncates the definition (which would orphan the whole map).
-        await this._queueWrite(_mapId, () => this._writeFileAtomic(
+        const mapDefinitionFilePath = registeredMap.filePath;
+        // Serialized per map so a live-view save and an image swap cannot interleave.
+        await this.queueWrite(_mapId, () => this.writeMapDefinition(
             mapDefinitionFilePath,
             JSON.stringify(_mapDefinitionObject, null, '\t'),
         ));
         // Drop the cached parse; the next read picks up the new mtime/content.
-        this._defCache.delete(_mapId);
+        this.defCache.delete(_mapId);
     }
 
-    async updateMapImageForMap(_mapId, _filename, _data)
+    async updateMapImageForMap(_mapId: string, _filename: string, _data: ArrayBuffer[]): Promise<void>
     {
         const mapResourcePath = this.registry.getResourcePath(_mapId);
         const mapDefinitionObject = await this.getMapDefinitionObject(_mapId);
         if (!mapResourcePath || !mapDefinitionObject)
             return;
-        if (!mapDefinitionObject.map)
-            mapDefinitionObject.map = { file: '' };
+        mapDefinitionObject.map ??= { file: '' };
 
         const oldFile = mapDefinitionObject.map.file;
 
         // Never let an upload/definition name escape the map's resource folder.
-        const fileName = path.basename(String(_filename || ''));
+        const fileName = baseName(String(_filename || ''));
         if (!fileName || fileName === '.' || fileName === '..')
             return;
 
         // Write the new image FIRST, and always truncate: appending onto a file
         // that still exists (same name as before, or a fragment left behind by an
-        // aborted write) silently corrupts the image, and deleting the old image
-        // up front would leave the map without any image at all if the write
-        // fails. One file handle instead of appendFile-per-chunk also avoids
-        // reopening the file for every chunk.
-        const targetPath = path.join(mapResourcePath, fileName);
-        const handle = await fs.open(targetPath, 'w');
-        try
-        {
-            for (const chunkData of _data)
-            {
-                await handle.write(Buffer.from(chunkData));
-            }
-        }
-        finally
-        {
-            await handle.close();
-        }
+        // aborted write) silently corrupts the image.
+        const targetPath = joinPath(mapResourcePath, fileName);
+        await this.vfs.writeBinary(targetPath, Buffer.concat(_data.map((chunk) => Buffer.from(chunk))));
 
         // Only now drop the previous image and the fog mask: the fog belongs to the
         // old image's dimensions and usually won't fit the new one.
-        if (oldFile && path.basename(oldFile) === oldFile && oldFile !== fileName)
+        if (oldFile && baseName(oldFile) === oldFile && oldFile !== fileName)
         {
-            await fs.rm(path.join(mapResourcePath, oldFile), { force: true });
+            await this.vfs.remove(joinPath(mapResourcePath, oldFile));
         }
-        await fs.rm(path.join(mapResourcePath, 'fog.bin'), { force: true });
+        await this.vfs.remove(joinPath(mapResourcePath, 'fog.bin'));
         // Legacy artefact of older versions; removed here so it can't resurface.
-        await fs.rm(path.join(mapResourcePath, 'fogMask.png'), { force: true });
+        await this.vfs.remove(joinPath(mapResourcePath, 'fogMask.png'));
         // The thumbnail belongs to the old image too; drop it so a stale preview
         // can't outlive the image it was generated from (regenerated by the DM view).
-        await fs.rm(path.join(mapResourcePath, THUMBNAIL_FILE), { force: true });
+        await this.vfs.remove(joinPath(mapResourcePath, THUMBNAIL_FILE));
 
         // Record the new map image file name in the definition.
         mapDefinitionObject.map.file = fileName;
@@ -266,21 +277,21 @@ export class MapStore
     }
 
     /** Store the generated preview image for a map (downscaled copy of the base image). */
-    async saveMapThumbnail(_mapId, _data)
+    async saveMapThumbnail(_mapId: string, _data: ArrayBuffer): Promise<void>
     {
         const mapResourcePath = this.registry.getResourcePath(_mapId);
         if (!mapResourcePath) return;
-        await this._writeFileAtomic(path.join(mapResourcePath, THUMBNAIL_FILE), Buffer.from(_data));
+        await this.writeResourceAtomic(joinPath(mapResourcePath, THUMBNAIL_FILE), Buffer.from(_data));
     }
 
     /** Raw bytes of a map's generated thumbnail (null when none was generated yet). */
-    async getMapThumbnail(_mapId)
+    async getMapThumbnail(_mapId: string): Promise<Buffer | null>
     {
         const mapResourcePath = this.registry.getResourcePath(_mapId);
         if (!mapResourcePath) return null;
         try
         {
-            return await fs.readFile(path.join(mapResourcePath, THUMBNAIL_FILE));
+            return await this.vfs.readBinary(joinPath(mapResourcePath, THUMBNAIL_FILE));
         }
         catch
         {
@@ -289,26 +300,20 @@ export class MapStore
     }
 
     /** Cheap content key for a map's thumbnail (its mtime in ms), mirroring getMapImageMtime. */
-    async getMapThumbnailMtime(_mapId)
+    async getMapThumbnailMtime(_mapId: string): Promise<number>
     {
         const mapResourcePath = this.registry.getResourcePath(_mapId);
         if (!mapResourcePath) return 0;
-        try
-        {
-            const stat = await fs.stat(path.join(mapResourcePath, THUMBNAIL_FILE));
-            return stat.mtimeMs;
-        }
-        catch
-        {
-            return 0;
-        }
+        const stat = await this.vfs.stat(joinPath(mapResourcePath, THUMBNAIL_FILE));
+        return stat ? stat.mtimeMs : 0;
     }
 
     /**
-     * Absolute path of a map's base image file, or null when the map is unknown or
-     * has no image yet. Single place that resolves resource folder + `map.file`.
+     * Vault-relative path of a map's base image file, or null when the map is
+     * unknown or has no image yet. Single place that resolves resource folder +
+     * `map.file`.
      */
-    async _resolveMapImagePath(_mapId)
+    private async resolveMapImagePath(_mapId: string): Promise<string | null>
     {
         const mapResourcePath = this.registry.getResourcePath(_mapId);
         if (!mapResourcePath)
@@ -317,20 +322,20 @@ export class MapStore
         const file = mapDefinitionObject?.map?.file;
         // A hand-edited or imported definition may carry a path instead of a plain
         // name; anything that would leave the resource folder is rejected.
-        if (!file || path.basename(file) !== file)
+        if (!file || baseName(file) !== file)
             return null;
-        return path.join(mapResourcePath, file);
+        return joinPath(mapResourcePath, file);
     }
 
     /** Raw bytes of a map's base image (null when the map has no image yet). */
-    async getMapImage(_mapId)
+    async getMapImage(_mapId: string): Promise<Buffer | null>
     {
-        const imagePath = await this._resolveMapImagePath(_mapId);
+        const imagePath = await this.resolveMapImagePath(_mapId);
         if (!imagePath)
             return null;
         try
         {
-            return await fs.readFile(imagePath);
+            return await this.vfs.readBinary(imagePath);
         }
         catch (e)
         {
@@ -345,7 +350,7 @@ export class MapStore
      * Name of the image file served for a map. Lets callers derive the correct
      * mime / media type without reading the (potentially multi-MB) image buffer.
      */
-    async getMapImageFile(_mapId)
+    async getMapImageFile(_mapId: string): Promise<string | null>
     {
         if (!this.registry.findById(_mapId))
             return null;
@@ -359,20 +364,13 @@ export class MapStore
      * the (potentially multi-MB) image. Returns 0 when there is no image yet or
      * the file can't be stat'd.
      */
-    async getMapImageMtime(_mapId)
+    async getMapImageMtime(_mapId: string): Promise<number>
     {
-        try
-        {
-            const imagePath = await this._resolveMapImagePath(_mapId);
-            if (!imagePath)
-                return 0;
-            const stat = await fs.stat(imagePath);
-            return stat.mtimeMs;
-        }
-        catch
-        {
+        const imagePath = await this.resolveMapImagePath(_mapId);
+        if (!imagePath)
             return 0;
-        }
+        const stat = await this.vfs.stat(imagePath);
+        return stat ? stat.mtimeMs : 0;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -384,12 +382,14 @@ export class MapStore
     // resource folder (.cow-shadow-atlas/<id>).
     // ─────────────────────────────────────────────────────────────────────────
 
-    async getMapObjects(_mapId)
+    async getMapObjects(_mapId: string): Promise<MapObjects | null>
     {
+        const mapResourcePath = this.registry.getResourcePath(_mapId);
+        if (!mapResourcePath)
+            return null;
         try
         {
-            const filePath = path.join(this.registry.getResourcePath(_mapId), 'objects.json');
-            return JSON.parse(await fs.readFile(filePath, 'utf8'));
+            return JSON.parse(await this.vfs.readText(joinPath(mapResourcePath, 'objects.json'))) as MapObjects;
         }
         catch
         {
@@ -397,7 +397,7 @@ export class MapStore
         }
     }
 
-    async saveMapObjects(_mapId, _data, _liveView = true)
+    async saveMapObjects(_mapId: string, _data: MapObjects, _liveView = true): Promise<void>
     {
         // The map can be unregistered while its view is still open (definition file
         // deleted or moved), and getResourcePath() then returns null — without this
@@ -405,8 +405,8 @@ export class MapStore
         const mapResourcePath = this.registry.getResourcePath(_mapId);
         if (!mapResourcePath)
             return;
-        const filePath = path.join(mapResourcePath, 'objects.json');
-        await this._queueWrite(_mapId, () => this._writeFileAtomic(filePath, JSON.stringify(_data)));
+        const filePath = joinPath(mapResourcePath, 'objects.json');
+        await this.queueWrite(_mapId, () => this.writeResourceAtomic(filePath, JSON.stringify(_data)));
         if (_liveView) {
             this.onMapDataChanged(_mapId);
         }
@@ -420,14 +420,14 @@ export class MapStore
      * `meta.fogPosition` is an index into the combined (object layers + fog) list,
      * so it is recomputed against the reduced layer list.
      */
-    async getMapObjectsForPlayers(_mapId)
+    async getMapObjectsForPlayers(_mapId: string): Promise<MapObjects | null>
     {
         const data = await this.getMapObjects(_mapId);
         if (!data || !Array.isArray(data.layerDefs))
             return data;
 
-        const hiddenLayerIds = new Set();
-        const visibleLayerDefs = [];
+        const hiddenLayerIds = new Set<string | undefined>();
+        const visibleLayerDefs: LayerDef[] = [];
         const fogPosition = data.meta?.fogPosition ?? data.layerDefs.length;
         let visibleLayersBeforeFog = 0;
 
@@ -456,12 +456,14 @@ export class MapStore
 
     // Fog mask binary layout: little-endian uint32 width, uint32 height, then
     // width*height grayscale bytes. Compact and avoids a PNG encode/decode pass.
-    async getMapFog(_mapId)
+    async getMapFog(_mapId: string): Promise<FogData | null>
     {
+        const mapResourcePath = this.registry.getResourcePath(_mapId);
+        if (!mapResourcePath)
+            return null;
         try
         {
-            const filePath = path.join(this.registry.getResourcePath(_mapId), 'fog.bin');
-            const buf = await fs.readFile(filePath);
+            const buf = await this.vfs.readBinary(joinPath(mapResourcePath, 'fog.bin'));
             if (buf.length < 8) return null;
             const w = buf.readUInt32LE(0);
             const h = buf.readUInt32LE(4);
@@ -474,7 +476,7 @@ export class MapStore
             // using .buffer directly would hand back the header bytes too and
             // break the consumer's ImageData(w, h) reconstruction.
             const start = buf.byteOffset + 8;
-            const d = buf.buffer.slice(start, start + w * h);
+            const d = buf.buffer.slice(start, start + w * h) as ArrayBuffer;
             return { w, h, d };
         }
         catch
@@ -483,19 +485,19 @@ export class MapStore
         }
     }
 
-    async saveMapFog(_mapId, _data, _liveView = true)
+    async saveMapFog(_mapId: string, _data: FogData, _liveView = true): Promise<void>
     {
         // See saveMapObjects: an unregistered map must not blow up the autosave.
         const mapResourcePath = this.registry.getResourcePath(_mapId);
         if (!mapResourcePath)
             return;
-        const filePath = path.join(mapResourcePath, 'fog.bin');
+        const filePath = joinPath(mapResourcePath, 'fog.bin');
         const pixels = Buffer.from(_data.d);
         const header = Buffer.alloc(8);
         header.writeUInt32LE(_data.w >>> 0, 0);
         header.writeUInt32LE(_data.h >>> 0, 4);
         const buffer = Buffer.concat([header, pixels]);
-        await this._queueWrite(_mapId, () => this._writeFileAtomic(filePath, buffer));
+        await this.queueWrite(_mapId, () => this.writeResourceAtomic(filePath, buffer));
         if (_liveView) {
             this.onMapDataChanged(_mapId);
         }

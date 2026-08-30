@@ -17,8 +17,8 @@ export class MasterVideoSync
     private readonly onState: (patch: Partial<OverlayVideoState>) => void;
     private readonly resyncMs: number;
     private readonly timeThrottleMs: number;
-    private resyncTimer: ReturnType<typeof setInterval> | null = null;
-    private timeThrottleTimer: ReturnType<typeof setTimeout> | null = null;
+    private resyncTimer: number | null = null;
+    private timeThrottleTimer: number | null = null;
     private disposed = false;
 
     private readonly handlers: Array<[string, EventListener]> = [];
@@ -42,7 +42,7 @@ export class MasterVideoSync
         this.bind('loadedmetadata', () => this.emitSnapshot());
         this.bind('timeupdate', () => this.throttledTimeUpdate());
 
-        this.resyncTimer = setInterval(() => {
+        this.resyncTimer = window.setInterval(() => {
             if (!this.source.paused) this.emitSnapshot();
         }, this.resyncMs);
     }
@@ -56,7 +56,7 @@ export class MasterVideoSync
     private throttledTimeUpdate()
     {
         if (this.timeThrottleTimer) return;
-        this.timeThrottleTimer = setTimeout(() => {
+        this.timeThrottleTimer = window.setTimeout(() => {
             this.timeThrottleTimer = null;
             this.emitSnapshot();
         }, this.timeThrottleMs);
@@ -127,7 +127,7 @@ export class MasterVideoSync
         this.disposed = true;
         for (const [type, listener] of this.handlers) this.source.removeEventListener(type, listener);
         this.handlers.length = 0;
-        if (this.resyncTimer) { clearInterval(this.resyncTimer); this.resyncTimer = null; }
-        if (this.timeThrottleTimer) { clearTimeout(this.timeThrottleTimer); this.timeThrottleTimer = null; }
+        if (this.resyncTimer) { window.clearInterval(this.resyncTimer); this.resyncTimer = null; }
+        if (this.timeThrottleTimer) { window.clearTimeout(this.timeThrottleTimer); this.timeThrottleTimer = null; }
     }
 }

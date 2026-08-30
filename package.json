@@ -1,25 +1,27 @@
 {
 	"name": "cow-shadow-atlas",
-	"version": "1.0.2",
+	"version": "1.1.0",
 	"description": "Run tabletop RPG battle maps with fog of war, pins and a grid, and share them live with players over your local network.",
 	"main": "main.js",
 	"scripts": {
 		"dev": "node esbuild.config.mjs",
 		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+		"lint": "eslint src",
 		"version": "node version-bump.mjs && git add manifest.json versions.json"
 	},
 	"keywords": [],
 	"author": "ChriD",
 	"license": "GPL-3.0-or-later",
 	"devDependencies": {
-		"@types/node": "^16.11.6",
-		"@typescript-eslint/eslint-plugin": "5.29.0",
-		"@typescript-eslint/parser": "5.29.0",
-		"builtin-modules": "3.3.0",
+		"@types/node": "^20.19.43",
+		"@types/ws": "^8.18.1",
 		"esbuild": "0.17.3",
+		"eslint": "^9.39.5",
+		"eslint-plugin-obsidianmd": "^0.4.2",
 		"obsidian": "^1.13.1",
 		"tslib": "2.4.0",
-		"typescript": "4.7.4"
+		"typescript": "5.9",
+		"typescript-eslint": "^8.68.0"
 	},
 	"dependencies": {
 		"cow-shadow-atlas-viewer": "github:Chronicle-of-Whispers/cow-shadow-atlas-viewer#1.0.0",

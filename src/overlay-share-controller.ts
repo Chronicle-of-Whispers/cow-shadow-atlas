@@ -1,9 +1,9 @@
-import { Component, MarkdownRenderer, MarkdownView, Menu, Notice, TFile, WorkspaceLeaf, normalizePath } from 'obsidian';
+import { Component, FileView, MarkdownRenderer, MarkdownView, Menu, Notice, TFile, WorkspaceLeaf, normalizePath } from 'obsidian';
 import type CowShadowAtlas from './main';
 import type { OverlayShareEntry, OverlayVideoState, ShareState } from './main';
 import type { ServerApi } from './types/types';
 import { MasterVideoSync } from './view/master-video-sync';
-import { IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, mimeTypeForExtension } from './shared/mime.js';
+import { IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, mimeTypeForExtension } from './shared/mime';
 
 // Fallback "share as text" path of shareFile(): only these extensions are read
 // as UTF-8, and only up to this size. Prevents a binary tab (PDF, zip, …) from
@@ -71,16 +71,16 @@ export class OverlayShareController extends Component {
             this.plugin.addShareMenuItemOnce(_menu, async () => this.shareFile(_file));
         }));
 
-        this.registerEvent(this.plugin.app.workspace.on('editor-menu' as any, (_menu: any, _editor: any, _view: any) => {
-            const selected = typeof _editor?.getSelection === 'function' ? String(_editor.getSelection() || '') : '';
+        this.registerEvent(this.plugin.app.workspace.on('editor-menu', (_menu, _editor, _view) => {
+            const selected = String(_editor.getSelection() || '');
             if (!selected.trim()) return;
-            _menu.addItem((item: any) => {
+            _menu.addItem((item) => {
                 item
                     .setTitle(this.plugin.label('shareSelectionInShadowAtlas'))
                     .setIcon('screen-share')
-                    .onClick(async () => {
-                        const sourcePath = _view?.file?.path || '';
-                        await this.shareRenderedMarkdown(
+                    .onClick(() => {
+                        const sourcePath = _view.file?.path ?? '';
+                        void this.shareRenderedMarkdown(
                             selected,
                             this.deriveShareTitle(selected, this.plugin.label('sharedTextBlockTitle')),
                             sourcePath,
@@ -90,21 +90,21 @@ export class OverlayShareController extends Component {
             });
         }));
 
-        this.registerEvent((this.plugin.app.workspace as any).on('leaf-menu', (_menu: any, _leaf: WorkspaceLeaf) => {
+        this.registerEvent(this.plugin.app.workspace.on('leaf-menu', (_menu, _leaf) => {
             const view = _leaf?.view;
-            const file = (view as any)?.file as TFile | undefined;
+            const file = view instanceof FileView ? view.file : null;
             const isSamapLeaf = file instanceof TFile && file.extension === 'samap';
             // Handle markdown tabs and .samap map tabs. addShareMenuItemOnce dedups,
             // so this never duplicates the entry View.onPaneMenu also adds for maps.
             if (!(view instanceof MarkdownView) && !isSamapLeaf) return;
-            this.plugin.addShareMenuItemOnce(_menu, async () => this.shareActiveTab(_leaf));
+            this.plugin.addShareMenuItemOnce(_menu, () => this.shareActiveTab(_leaf));
         }));
 
         // Reading mode media (img/video) context action.
         this.registerDomEvent(document, 'contextmenu', (evt: MouseEvent) => {
             const target = evt.target as HTMLElement | null;
             if (!target) return;
-            const mediaEl = target.closest('img,video') as HTMLImageElement | HTMLVideoElement | null;
+            const mediaEl = target.closest<HTMLImageElement | HTMLVideoElement>('img,video');
             const preview = target.closest('.markdown-preview-view');
             if (!mediaEl || !preview) return;
             const menu = new Menu();
@@ -201,7 +201,7 @@ export class OverlayShareController extends Component {
             return;
         }
 
-        const file = (view as any)?.file as TFile | undefined;
+        const file = view instanceof FileView ? view.file : null;
         if (file instanceof TFile) {
             await this.shareFile(file);
             return;
@@ -277,8 +277,8 @@ export class OverlayShareController extends Component {
     {
         try {
             const content = await this.plugin.app.vault.read(_file);
-            const parsed = JSON.parse(content || '{}');
-            const mapId = String(parsed?.id || '');
+            const parsed = JSON.parse(content || '{}') as { id?: unknown };
+            const mapId = typeof parsed?.id === 'string' ? parsed.id : '';
             if (!mapId) {
                 new Notice(this.plugin.label('invalidMapFile'));
                 return;
@@ -293,7 +293,7 @@ export class OverlayShareController extends Component {
 
     private async shareRenderedMarkdown(_markdown: string, _title: string, _sourcePath: string, _key: string, _fileName?: string, _subpath?: string)
     {
-        const host = document.createElement('div');
+        const host = createDiv();
         host.addClass('markdown-preview-view', 'markdown-rendered');
         // Render into a throwaway component instead of the plugin: the host div is
         // discarded right after its HTML is serialized, so any render children
@@ -344,7 +344,7 @@ export class OverlayShareController extends Component {
             ? range.commonAncestorContainer as Element
             : range.commonAncestorContainer.parentElement;
         if (!anchor || !anchor.closest('.markdown-preview-view')) return '';
-        const host = document.createElement('div');
+        const host = createDiv();
         host.appendChild(range.cloneContents());
         return host.innerHTML.trim();
     }
@@ -354,8 +354,9 @@ export class OverlayShareController extends Component {
         const html = this.getReadingSelectionHtml();
         if (!html) return false;
         const leaf = _leaf || this.plugin.app.workspace.getMostRecentLeaf();
-        const sourcePath = (leaf?.view as any)?.file?.path || '';
-        const titleBase = (leaf?.view as any)?.file?.basename || this.plugin.label('sharedTextBlockTitle');
+        const leafFile = leaf?.view instanceof FileView ? leaf.view.file : null;
+        const sourcePath = leafFile?.path ?? '';
+        const titleBase = leafFile?.basename ?? this.plugin.label('sharedTextBlockTitle');
         const selText = window.getSelection()?.toString() || '';
         await this.shareOverlay({
             key: this.buildOverlayKey('reading-selection', sourcePath, html),
@@ -377,7 +378,9 @@ export class OverlayShareController extends Component {
         }
         let response: Response;
         try {
-            response = await fetch(src);
+            // Not requestUrl(): that speaks HTTP(S) only, while a rendered media
+            // element's src is an app:// or blob: URL pointing at local content.
+            response = await window.fetch(src);
         } catch (e) {
             console.error('Shadow Atlas: failed to read the media element source', e);
             new Notice(this.plugin.label('shareUnsupportedTab'));
@@ -565,7 +568,8 @@ export class OverlayShareController extends Component {
                 }
             }
             if (_entry.srcUrl) {
-                const response = await fetch(_entry.srcUrl);
+                // Same as above: this is a local app://, blob: or data: URL.
+                const response = await window.fetch(_entry.srcUrl);
                 if (response.ok) {
                     const data = await response.arrayBuffer();
                     const mimeType = response.headers.get('content-type') || (_entry.kind === 'video' ? 'video/mp4' : 'image/png');
@@ -726,6 +730,6 @@ export class OverlayShareController extends Component {
 
     private notifyChanged()
     {
-        this.plugin.app.workspace.trigger('cow-shadow-atlas-overlay-share-changed' as any, {});
+        this.plugin.app.workspace.trigger('cow-shadow-atlas-overlay-share-changed', {});
     }
 }

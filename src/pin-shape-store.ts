@@ -1,7 +1,6 @@
-import * as path from 'path';
-import * as fs from 'fs/promises';
 import { Notice } from 'obsidian';
 import { BUILTIN_PIN_SHAPES, BUILTIN_PIN_SHAPE_IDS, svgToColorTemplate } from 'mapviewer-pin-shapes';
+import { joinPath, type VaultFs } from './shared/vault-fs';
 import type CowShadowAtlas from './main';
 import type { PinDefinition } from './main';
 import type { PinShapeDef } from './types/types';
@@ -38,7 +37,7 @@ export function defaultPinShapes(): PinDefinition[]
  */
 export function reconcilePinShapes(_pinShapes: unknown): PinDefinition[]
 {
-    const list: PinDefinition[] = Array.isArray(_pinShapes) ? _pinShapes : defaultPinShapes();
+    const list: PinDefinition[] = Array.isArray(_pinShapes) ? _pinShapes as PinDefinition[] : defaultPinShapes();
     const knownIds = new Set(list.map((p) => p.id));
     for (const id of BUILTIN_PIN_SHAPE_IDS) {
         if (knownIds.has(id)) continue;
@@ -68,9 +67,10 @@ export class PinShapeStore {
         private readonly plugin: CowShadowAtlas,
         /** Resolved lazily: pluginDir is only known part-way through onload(). */
         private readonly pinsDir: () => string,
+        private readonly vfs: VaultFs,
     ) {}
 
-    /** Directory holding uploaded pin icon files, one per custom PinDefinition. */
+    /** Vault-relative folder holding uploaded pin icon files, one per custom PinDefinition. */
     getPinsDir(): string
     {
         return this.pinsDir();
@@ -132,9 +132,9 @@ export class PinShapeStore {
         for (const pin of this.plugin.settings.pinShapes) {
             if (pin.builtin || !pin.file) continue;
             try {
-                const filePath = path.join(this.getPinsDir(), pin.file);
+                const filePath = joinPath(this.getPinsDir(), pin.file);
                 if (pin.mimeType === 'image/svg+xml') {
-                    const text = await fs.readFile(filePath, 'utf-8');
+                    const text = await this.vfs.readText(filePath);
                     const template = svgToColorTemplate(text);
                     if (template) {
                         svgCache.set(pin.id, template);
@@ -142,7 +142,7 @@ export class PinShapeStore {
                     }
                     // Falls back to the untinted data-URL path below (e.g. sanitization rejected it).
                 }
-                const data = await fs.readFile(filePath);
+                const data = await this.vfs.readBinary(filePath);
                 cache.set(pin.id, `data:${pin.mimeType || 'application/octet-stream'};base64,${data.toString('base64')}`);
             } catch (e) {
                 console.error(`Shadow Atlas: failed to read pin icon '${pin.file}'`, e);
@@ -172,8 +172,8 @@ export class PinShapeStore {
 
         const id = `pin-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         const fileName = `${id}.${ext}`;
-        await fs.mkdir(this.getPinsDir(), { recursive: true });
-        await fs.writeFile(path.join(this.getPinsDir(), fileName), Buffer.from(_data));
+        await this.vfs.mkdir(this.getPinsDir());
+        await this.vfs.writeBinary(joinPath(this.getPinsDir(), fileName), _data);
 
         const def: PinDefinition = { id, name: _name, file: fileName, mimeType: _mimeType, aspect: _aspect };
         this.plugin.settings.pinShapes.push(def);
@@ -189,7 +189,7 @@ export class PinShapeStore {
         if (index === -1) return;
         const [removed] = this.plugin.settings.pinShapes.splice(index, 1);
         if (removed?.file) {
-            await fs.rm(path.join(this.getPinsDir(), removed.file), { force: true }).catch(() => {});
+            await this.vfs.remove(joinPath(this.getPinsDir(), removed.file));
         }
         this.fileCache.delete(_id);
         this.svgCache.delete(_id);

@@ -43,7 +43,8 @@ export class MapImageCache {
   /** Evict least-recently-used blob URLs until within the size limit. */
   private evict(): void {
     while (this.cache.size > this.max) {
-      const oldestKey = this.cache.keys().next().value as string | undefined;
+      // Map preserves insertion order, so the first key is the oldest entry.
+      const oldestKey = [...this.cache.keys()][0];
       if (oldestKey === undefined) break;
       const entry = this.cache.get(oldestKey);
       if (entry) URL.revokeObjectURL(entry.url);

@@ -1,8 +1,13 @@
-'use strict'
-
-import * as path from "path";
+import { joinPath, dirName } from '../shared/vault-fs';
 
 const VALID_MAP_ID = /^[A-Za-z0-9_-]+$/;
+
+export interface RegisteredMap
+{
+    id: string;
+    /** Vault-relative path of the `.samap` definition file. */
+    filePath: string;
+}
 
 /**
  * In-memory registry of all known maps: their id and the vault-relative path of
@@ -11,14 +16,10 @@ const VALID_MAP_ID = /^[A-Za-z0-9_-]+$/;
  */
 export class MapRegistry
 {
-    constructor(_vaultPath)
-    {
-        this.vaultPath = _vaultPath;
-        this.registeredMaps = [];
-    }
+    private readonly registeredMaps: RegisteredMap[] = [];
 
     /** All registered map entries. */
-    get all()
+    get all(): readonly RegisteredMap[]
     {
         return this.registeredMaps;
     }
@@ -29,7 +30,7 @@ export class MapRegistry
      * and `findById` could then resolve to a stale definition path.
      * Returns null when the id is unusable.
      */
-    register(_id, _filePath)
+    register(_id: string, _filePath: string): RegisteredMap | null
     {
         // The id is read from a user-editable .samap and becomes a folder name —
         // anything but a plain name could escape the vault (see getResourcePath).
@@ -41,23 +42,23 @@ export class MapRegistry
             existing.filePath = _filePath;
             return existing;
         }
-        const entry = { id: _id, filePath: _filePath };
+        const entry: RegisteredMap = { id: _id, filePath: _filePath };
         this.registeredMaps.push(entry);
         return entry;
     }
 
-    findById(_mapId)
+    findById(_mapId: string | null | undefined): RegisteredMap | null
     {
-        return _mapId ? this.registeredMaps.find((p) => p.id === _mapId) : null;
+        return _mapId ? this.registeredMaps.find((p) => p.id === _mapId) ?? null : null;
     }
 
-    findByPath(_filePath)
+    findByPath(_filePath: string | null | undefined): RegisteredMap | null
     {
-        return _filePath ? this.registeredMaps.find((p) => p.filePath === _filePath) : null;
+        return _filePath ? this.registeredMaps.find((p) => p.filePath === _filePath) ?? null : null;
     }
 
     /** Remove the entry for the given definition path; returns it (or null). */
-    remove(_filePath)
+    remove(_filePath: string): RegisteredMap | null
     {
         const index = this.registeredMaps.findIndex((p) => p.filePath === _filePath);
         if (index === -1) return null;
@@ -66,7 +67,7 @@ export class MapRegistry
     }
 
     /** Point an existing entry at a new definition path. */
-    updatePath(_oldMapPath, _newMapPath)
+    updatePath(_oldMapPath: string, _newMapPath: string): RegisteredMap | null
     {
         const registeredMap = _oldMapPath ? this.findByPath(_oldMapPath) : null;
         if (registeredMap)
@@ -76,11 +77,11 @@ export class MapRegistry
         return registeredMap;
     }
 
-    /** Absolute path of a map's hidden resource folder (.cow-shadow-atlas/<id>). */
-    getResourcePath(_mapId)
+    /** Vault-relative path of a map's hidden resource folder (.cow-shadow-atlas/<id>). */
+    getResourcePath(_mapId: string): string | null
     {
         const registeredMap = this.findById(_mapId);
         if (!registeredMap) return null;
-        return path.join(this.vaultPath, path.dirname(registeredMap.filePath), '.cow-shadow-atlas', _mapId);
+        return joinPath(dirName(registeredMap.filePath), '.cow-shadow-atlas', _mapId);
     }
 }

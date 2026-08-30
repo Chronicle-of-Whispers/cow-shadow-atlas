@@ -14,10 +14,10 @@ const BROADCAST_THROTTLE_MS = 50;
  * intentionally not gated.
  */
 export class LiveBroadcaster {
-  private cursorThrottle: ReturnType<typeof setTimeout> | null = null;
-  private objTransformTimer: ReturnType<typeof setTimeout> | null = null;
+  private cursorThrottle: number | null = null;
+  private objTransformTimer: number | null = null;
   private objTransformLatest: Record<string, unknown> | null = null;
-  private cameraTimer: ReturnType<typeof setTimeout> | null = null;
+  private cameraTimer: number | null = null;
   private cameraLatest: Record<string, unknown> | null = null;
 
   constructor(
@@ -38,7 +38,7 @@ export class LiveBroadcaster {
   /** Broadcast a live-cursor move, throttled to ~20 fps. */
   cursorMove(detail: { worldX: number; worldY: number }): void {
     if (this.cursorThrottle) return;
-    this.cursorThrottle = setTimeout(() => { this.cursorThrottle = null; }, BROADCAST_THROTTLE_MS);
+    this.cursorThrottle = window.setTimeout(() => { this.cursorThrottle = null; }, BROADCAST_THROTTLE_MS);
     const server = this.getServer();
     const mapId = this.getMapId();
     if (!server || !mapId) return;
@@ -55,7 +55,7 @@ export class LiveBroadcaster {
     this.objTransformLatest = detail;
     if (this.objTransformTimer) return;
     this.flushObjectTransform(); // leading edge — send immediately
-    this.objTransformTimer = setTimeout(() => {
+    this.objTransformTimer = window.setTimeout(() => {
       this.objTransformTimer = null;
       this.flushObjectTransform(); // trailing edge — send the latest buffered position
     }, BROADCAST_THROTTLE_MS);
@@ -111,7 +111,7 @@ export class LiveBroadcaster {
     this.cameraLatest = { active: true, ...detail };
     if (this.cameraTimer) return;
     this.flushCamera(); // leading edge — send immediately
-    this.cameraTimer = setTimeout(() => {
+    this.cameraTimer = window.setTimeout(() => {
       this.cameraTimer = null;
       this.flushCamera(); // trailing edge — send the latest buffered view
     }, BROADCAST_THROTTLE_MS);
@@ -128,9 +128,9 @@ export class LiveBroadcaster {
 
   /** Cancel any pending timers so nothing fires after the viewer is torn down. */
   dispose(): void {
-    if (this.cursorThrottle) { clearTimeout(this.cursorThrottle); this.cursorThrottle = null; }
-    if (this.objTransformTimer) { clearTimeout(this.objTransformTimer); this.objTransformTimer = null; }
-    if (this.cameraTimer) { clearTimeout(this.cameraTimer); this.cameraTimer = null; }
+    if (this.cursorThrottle) { window.clearTimeout(this.cursorThrottle); this.cursorThrottle = null; }
+    if (this.objTransformTimer) { window.clearTimeout(this.objTransformTimer); this.objTransformTimer = null; }
+    if (this.cameraTimer) { window.clearTimeout(this.cameraTimer); this.cameraTimer = null; }
     this.objTransformLatest = null;
     this.cameraLatest = null;
   }

@@ -1,5 +1,4 @@
 import { FileView, WorkspaceLeaf, Notice, TFile, Menu } from 'obsidian';
-import * as path from 'path';
 
 // Side-effect import: registers the <map-viewer> custom element. The bare
 // "mapviewer" specifier is aliased to the MapViewer engine source in
@@ -7,7 +6,9 @@ import * as path from 'path';
 import 'mapviewer';
 
 import CowShadowAtlas from '../main';
-import { MIME_BY_EXT } from '../shared/mime.js';
+import { MIME_BY_EXT } from '../shared/mime';
+import { extName } from '../shared/vault-fs';
+import type { MapDefinition } from '../server/map-store';
 import type { ServerApi, MapViewerElement } from '../types/types';
 import { ServerStorageAdapter } from './server-storage-adapter';
 import { ObsidianLinkProvider } from './obsidian-link-provider';
@@ -21,7 +22,7 @@ export const VIEW_TYPE_COW_SHADOW_ATLAS_VIEW = 'cow-shadow-atlas-view';
 export class View extends FileView {
 
   private plugin: CowShadowAtlas;
-  private mapDefinition: Record<string, any> = {};
+  private mapDefinition: MapDefinition = {};
   /**
    * The embedded <map-viewer>, or null while a placeholder (drop zone / message)
    * is shown instead. Placeholders are plain children of contentEl and are removed
@@ -99,7 +100,7 @@ export class View extends FileView {
    * (close, pin, link with tab, move to new window) around this hook, so those
    * are already present and must not be repeated.
    */
-  onPaneMenu(menu: Menu, source: 'more-options' | 'tab-header' | string): void {
+  onPaneMenu(menu: Menu, source: string): void {
     // Shares the map with players — never the raw .samap file contents.
     const mapId = this.getMapId();
     if (!mapId) return;
@@ -233,9 +234,9 @@ export class View extends FileView {
       // only change the liveView flag and can't clobber a concurrent update
       // (e.g. a map-image change written by the server) with a stale copy.
       // Match the server's tab-indented .samap formatting.
-      let def: Record<string, any> = this.mapDefinition;
+      let def: MapDefinition = this.mapDefinition;
       await this.app.vault.process(this.file, (content) => {
-        def = content ? JSON.parse(content) : this.mapDefinition;
+        def = content ? JSON.parse(content) as MapDefinition : this.mapDefinition;
         def.liveView = this.liveViewEnabled;
         return JSON.stringify(def, null, '\t');
       });
@@ -320,13 +321,13 @@ export class View extends FileView {
     this.liveViewActionEl = this.addAction('play-circle', this.plugin.label('liveView'), () => {
       this.liveViewEnabled = !this.liveViewEnabled;
       this.updateLiveViewActionState();
-      this.saveLiveViewState();
+      void this.saveLiveViewState();
       // (Re)enabling Live View re-shares the current map so players receive the
       // latest state immediately. Toggling Live View off then on otherwise left
       // players on the previously shared (now stale) map.
       if (this.liveViewEnabled) {
         const mapId = this.getMapId();
-        if (mapId) this.shareMapWithPlayers(mapId);
+        if (mapId) void this.shareMapWithPlayers(mapId);
       }
       this.notify(
         this.liveViewEnabled
@@ -340,7 +341,7 @@ export class View extends FileView {
     // Keep the share icon's highlight in sync whenever the shared map changes
     // (this view, another view, or an unshare elsewhere).
     this.registerEvent(
-      this.app.workspace.on('cow-shadow-atlas-samap-shared' as any, () => {
+      this.app.workspace.on('cow-shadow-atlas-samap-shared', () => {
         this.updateShareActionState();
       })
     );
@@ -354,10 +355,12 @@ export class View extends FileView {
     // A map image dropped onto an external page (or this view) may become ready
     // after an async file write elsewhere. Rebuild when our map signals ready.
     this.registerEvent(
-      this.app.workspace.on('cow-shadow-atlas-samap-ready' as any, async (_data: any) => {
+      this.app.workspace.on('cow-shadow-atlas-samap-ready', (_data) => {
         if (this.currentMapId && _data?.id === this.currentMapId) {
-          await this.reloadDefinition();
-          if (!this.mapViewerEl || !this.mapImageUrl) await this.buildViewer();
+          void (async () => {
+            await this.reloadDefinition();
+            if (!this.mapViewerEl || !this.mapImageUrl) await this.buildViewer();
+          })();
         }
       })
     );
@@ -374,7 +377,7 @@ export class View extends FileView {
       const sameWindow = existing.getContainer().win === this.leaf.getContainer().win;
       if (sameWindow) {
         // Same window → keep the existing tab and discard this duplicate.
-        this.app.workspace.revealLeaf(existing);
+        void this.app.workspace.revealLeaf(existing);
         // Defer detaching this leaf until the current open settles to avoid
         // re-entrancy issues while Obsidian is still loading the file.
         const duplicateLeaf = this.leaf;
@@ -433,7 +436,7 @@ export class View extends FileView {
       console.error(`Cow Shadow Atlas: failed to read map definition '${this.file.path}'`, e);
     }
     try {
-      this.mapDefinition = content ? JSON.parse(content) : {};
+      this.mapDefinition = content ? JSON.parse(content) as MapDefinition : {};
     } catch (e) {
       // A corrupt/half-written .samap must not leave the view in a broken state;
       // buildViewer() reports the missing id as "invalid map file".
@@ -465,7 +468,7 @@ export class View extends FileView {
     // handed to the engine matches the bytes. Available even on a cache hit
     // (without reading the image buffer).
     const servedFile = (await server.getMapImageFile?.(id)) ?? this.mapDefinition?.map?.file ?? '';
-    const ext = path.extname(servedFile).toLowerCase();
+    const ext = extName(servedFile).toLowerCase();
     const mime = (MIME_BY_EXT as Record<string, string>)[ext] ?? 'image/jpeg';
 
     // Try the blob cache first: if we already created a URL for this map's image
@@ -492,7 +495,7 @@ export class View extends FileView {
       this.mapImageUrl = url;
     }
 
-    const el = document.createElement('map-viewer') as MapViewerElement;
+    const el = createEl('map-viewer' as keyof HTMLElementTagNameMap) as MapViewerElement;
     el.addClass('cow-shadow-atlas-map-viewer');
     el.setAttribute('lang', this.plugin.getViewerLanguage());
     el.setAttribute('theme', this.plugin.getViewerTheme());
@@ -534,14 +537,14 @@ export class View extends FileView {
     // Forward the DM's live cursor and in-progress object transforms to the WS
     // broadcast so player pages mirror them in real-time. Throttling lives in the
     // broadcaster; object transforms are additionally gated by Live View.
-    el.addEventListener('livecursor-change', (e: any) => this.broadcaster.cursorChange(e.detail));
-    el.addEventListener('livecursor-move', (e: any) => this.broadcaster.cursorMove(e.detail));
-    el.addEventListener('object-transform', (e: any) => this.broadcaster.objectTransform(e.detail));
+    el.addEventListener('livecursor-change', (e: CustomEvent<{ active: boolean; size?: number; color?: string }>) => this.broadcaster.cursorChange(e.detail));
+    el.addEventListener('livecursor-move', (e: CustomEvent<{ worldX: number; worldY: number }>) => this.broadcaster.cursorMove(e.detail));
+    el.addEventListener('object-transform', (e: CustomEvent<Record<string, unknown>>) => this.broadcaster.objectTransform(e.detail));
     // Forward live video playback state (play/pause/seek/loop) so players mirror
     // the DM's video objects in real time.
-    el.addEventListener('video-state', (e: any) => this.broadcaster.videoState(e.detail));
+    el.addEventListener('video-state', (e: CustomEvent<Record<string, unknown>>) => this.broadcaster.videoState(e.detail));
     // Mirror the DM's camera pan/zoom to players while Live Pan & Zoom is on.
-    el.addEventListener('view-changed', (e: any) => this.broadcaster.cameraSync(e.detail));
+    el.addEventListener('view-changed', (e: CustomEvent<{ x: number; y: number; zoom: number }>) => this.broadcaster.cameraSync(e.detail));
     // If Live Pan & Zoom is already on (e.g. switching maps), re-send activation
     // once the new engine is ready so players follow this map's camera too.
     el.addEventListener('map-ready', () => {
@@ -552,17 +555,19 @@ export class View extends FileView {
     // URL in-memory; persist the new file into the map's resource folder and
     // update the .samap definition the same way the initial drop-to-set flow
     // does, otherwise the change is lost on the next reload/restart.
-    el.addEventListener('map-image-change', async (e: any) => {
-      const file = e?.detail?.file as File | undefined;
+    el.addEventListener('map-image-change', (e: CustomEvent<{ file?: File }>) => {
+      const file = e.detail?.file;
       if (!file || !this.currentMapId) return;
-      try {
-        const data = [await file.arrayBuffer()];
-        await this.plugin.fileDropped(this.currentMapId, 0, file.name, data);
-        await this.reloadDefinition();
-      } catch (err) {
-        console.error('Cow Shadow Atlas: failed to apply the replaced map image', err);
-        new Notice(this.plugin.label('mapImageSetFailed'));
-      }
+      void (async () => {
+        try {
+          const data = [await file.arrayBuffer()];
+          await this.plugin.fileDropped(this.currentMapId, 0, file.name, data);
+          await this.reloadDefinition();
+        } catch (err) {
+          console.error('Cow Shadow Atlas: failed to apply the replaced map image', err);
+          new Notice(this.plugin.label('mapImageSetFailed'));
+        }
+      })();
     });
 
     // Final supersede check: if a newer build started while we were setting up,
@@ -600,7 +605,7 @@ export class View extends FileView {
       zone.addClass('is-dragover');
     });
     zone.addEventListener('dragleave', () => zone.removeClass('is-dragover'));
-    zone.addEventListener('drop', async (e) => {
+    zone.addEventListener('drop', (e) => {
       e.preventDefault();
       zone.removeClass('is-dragover');
       const file = e.dataTransfer?.files?.[0];
@@ -609,15 +614,17 @@ export class View extends FileView {
         new Notice(this.plugin.label('onlyImageOrVideoAllowed'));
         return;
       }
-      try {
-        const data = [await file.arrayBuffer()];
-        await this.plugin.fileDropped(this.currentMapId, 0, file.name, data);
-        await this.reloadDefinition();
-        await this.buildViewer();
-      } catch (err) {
-        console.error('Cow Shadow Atlas: failed to set the dropped map image', err);
-        new Notice(this.plugin.label('mapImageSetFailed'));
-      }
+      void (async () => {
+        try {
+          const data = [await file.arrayBuffer()];
+          await this.plugin.fileDropped(this.currentMapId, 0, file.name, data);
+          await this.reloadDefinition();
+          await this.buildViewer();
+        } catch (err) {
+          console.error('Cow Shadow Atlas: failed to set the dropped map image', err);
+          new Notice(this.plugin.label('mapImageSetFailed'));
+        }
+      })();
     });
   }
 

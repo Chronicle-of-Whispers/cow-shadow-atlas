@@ -1,9 +1,7 @@
-'use strict'
-
 // Single source of truth for file-extension → MIME type mapping, shared by the
 // static http server (which file types it may serve) and the DM view (deriving
 // the media type handed to the embedded map-viewer engine).
-export const MIME_BY_EXT = Object.freeze({
+export const MIME_BY_EXT: Readonly<Record<string, string>> = Object.freeze({
     '.ico': 'image/x-icon',
     '.html': 'text/html',
     '.js': 'text/javascript',
@@ -33,12 +31,12 @@ export const MIME_BY_EXT = Object.freeze({
 });
 
 // File extensions (without the leading dot) that may be shared as overlay media.
-export const IMAGE_EXTENSIONS = Object.freeze(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp']);
-export const VIDEO_EXTENSIONS = Object.freeze(['mp4', 'webm', 'ogv', 'ogg', 'mov']);
+export const IMAGE_EXTENSIONS: readonly string[] = Object.freeze(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp']);
+export const VIDEO_EXTENSIONS: readonly string[] = Object.freeze(['mp4', 'webm', 'ogv', 'ogg', 'mov']);
 
 // Resolve the MIME type for a file extension (including the leading dot),
 // falling back to 'text/plain' for unknown types.
-export function mimeTypeForExtension(_fileExtension, _fallback = 'text/plain')
+export function mimeTypeForExtension(_fileExtension: string, _fallback = 'text/plain'): string
 {
     return MIME_BY_EXT[(_fileExtension || '').toLowerCase()] || _fallback;
 }

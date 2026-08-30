@@ -1,6 +1,6 @@
 import { App, TFile } from 'obsidian';
-import * as path from 'path';
-import { mimeTypeForExtension } from '../shared/mime.js';
+import { mimeTypeForExtension } from '../shared/mime';
+import { extName } from '../shared/vault-fs';
 import { MapImageCache } from './map-image-cache';
 import type { ServerApi } from '../types/types';
 
@@ -33,7 +33,7 @@ export async function createMapThumbnail(_source: Blob, _maxSize = THUMBNAIL_MAX
 
 async function thumbnailFromVideo(_source: Blob, _maxSize: number): Promise<ArrayBuffer | null> {
   const url = URL.createObjectURL(_source);
-  const video = document.createElement('video');
+  const video = createEl('video');
   try {
     video.muted = true;
     video.playsInline = true;
@@ -57,7 +57,7 @@ async function encodeThumbnail(_frame: CanvasImageSource, _width: number, _heigh
   const scale = Math.min(1, _maxSize / Math.max(_width, _height));
   const width = Math.max(1, Math.round(_width * scale));
   const height = Math.max(1, Math.round(_height * scale));
-  const canvas = document.createElement('canvas');
+  const canvas = createEl('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
@@ -111,8 +111,8 @@ export class MapPreview {
   private async resolveMapId(file: TFile): Promise<string | null> {
     try {
       const content = await this.app.vault.cachedRead(file);
-      const id = String(JSON.parse(content || '{}')?.id || '');
-      return id || null;
+      const parsed = JSON.parse(content || '{}') as { id?: unknown };
+      return typeof parsed?.id === 'string' && parsed.id ? parsed.id : null;
     } catch {
       // A corrupt/half-written .samap must not throw here — just no preview.
       return null;
@@ -137,7 +137,7 @@ export class MapPreview {
 
     const buffer = await server.getMapThumbnail?.(id);
     if (!buffer) return null;
-    const url = URL.createObjectURL(new Blob([buffer as BlobPart], { type: THUMBNAIL_MIME }));
+    const url = URL.createObjectURL(new Blob([buffer], { type: THUMBNAIL_MIME }));
     this.cache.set(id, url, key);
     return { url, mime: THUMBNAIL_MIME };
   }
@@ -145,7 +145,7 @@ export class MapPreview {
   private async resolveFullImage(server: ServerApi, id: string): Promise<{ url: string; mime: string } | null> {
     const servedFile = (await server.getMapImageFile?.(id)) ?? '';
     if (!servedFile) return null;
-    const mime = mimeTypeForExtension(path.extname(servedFile).toLowerCase(), 'image/jpeg');
+    const mime = mimeTypeForExtension(extName(servedFile).toLowerCase(), 'image/jpeg');
 
     const mtime = (await server.getMapImageMtime?.(id)) || 0;
     const key = mtime ? `i${mtime}` : '';
@@ -154,7 +154,7 @@ export class MapPreview {
 
     const buffer = await server.getMapImage(id);
     if (!buffer) return null;
-    const blob = new Blob([buffer as BlobPart], { type: mime });
+    const blob = new Blob([buffer], { type: mime });
     const url = URL.createObjectURL(blob);
     this.cache.set(id, url, key || `i${Date.now()}`);
     // Maps whose image predates the thumbnail feature get one generated here, so

@@ -1,8 +1,8 @@
 {
 	"id": "cow-shadow-atlas",
 	"name": "Chronicle of Whispers - Shadow Atlas",
-	"version": "1.0.2",
-	"minAppVersion": "1.8.7",
+	"version": "1.1.0",
+	"minAppVersion": "1.13.0",
 	"description": "Run tabletop RPG battle maps with fog of war, pins and a grid, and share them live with players over your local network.",
 	"author": "ChriD",
 	"authorUrl": "https://github.com/Chronicle-of-Whispers",

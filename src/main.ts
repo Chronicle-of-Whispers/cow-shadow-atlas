@@ -1,5 +1,4 @@
-import * as path from "path";
-import { App, FileSystemAdapter, HoverParent, HoverPopover, Menu, Notice, Plugin, PluginManifest, WorkspaceLeaf, TFile, setIcon } from 'obsidian';
+import { App, HoverParent, HoverPopover, Menu, Notice, Plugin, PluginManifest, WorkspaceLeaf, TFile } from 'obsidian';
 import { View, VIEW_TYPE_COW_SHADOW_ATLAS_VIEW } from './view/view';
 import { ShareDockView, VIEW_TYPE_COW_SHADOW_ATLAS_SHARE_DOCK, type DockTab } from './view/share-dock-view';
 import { InlineShareButtons } from './view/inline-share-buttons';
@@ -8,9 +7,10 @@ import { OverlayShareController } from './overlay-share-controller';
 import { MapShareController } from './map-share-controller';
 import { readLocales, viewerLanguage } from './i18n';
 import { MapPreview } from './view/map-preview';
-import { Server } from './server/server.js';
+import { Server } from './server/server';
 import { SettingTab } from './settings-tab';
-import { DEFAULT_PORT_RANGE } from './shared/constants.js';
+import { DEFAULT_PORT_RANGE } from './shared/constants';
+import { VaultFs, joinPath } from './shared/vault-fs';
 import { PinShapeStore, defaultPinShapes, reconcilePinShapes } from './pin-shape-store';
 import type { ServerApi, PinShapeDef } from './types/types';
 
@@ -191,11 +191,14 @@ const DEFAULT_SETTINGS: Settings = {
 export default class CowShadowAtlas extends Plugin 
 {
     private locales: Record<string, unknown> = {};
+    /** Vault-relative folder of this plugin (e.g. `.obsidian/plugins/cow-shadow-atlas`). */
     private pluginDir = '';
     private cowShadowAtlasServer: Server | null = null;
     public settings: Settings = { ...DEFAULT_SETTINGS };
-    // In-memory cache of custom pins' on-disk files, resolved to data URLs.
-    private readonly pinShapes = new PinShapeStore(this, () => path.join(this.pluginDir, 'pins'));
+    // Every file this plugin persists goes through the vault adapter, never node's fs.
+    private readonly vaultFs = new VaultFs(this.app.vault.adapter);
+    // In-memory cache of custom pins' files, resolved to data URLs.
+    private readonly pinShapes = new PinShapeStore(this, () => joinPath(this.pluginDir, 'pins'), this.vaultFs);
     // Sharing non-map content (notes, selections, images, videos) with players.
     private readonly overlayShare = new OverlayShareController(this, () => this.persistShareState());
     // The map currently shared with players, plus its recent-shares history.
@@ -238,11 +241,8 @@ export default class CowShadowAtlas extends Plugin
         this.setupInlineShareButton();
         this.setupMapLinkPreviews();
 
-        const basePath = this.app.vault.adapter instanceof FileSystemAdapter
-            ? this.app.vault.adapter.getBasePath()
-            : '';
-        const pluginDir = basePath + '/' + this.manifest.dir;
-        this.pluginDir = pluginDir;
+        // Vault-relative plugin folder; the uploaded pin icons live under it.
+        this.pluginDir = joinPath(this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`);
 
         // load persisted user settings before loading locales / starting the server
         // so the configured language and port/bind options are applied immediately.
@@ -252,7 +252,7 @@ export default class CowShadowAtlas extends Plugin
         await this.loadLocales();
 
         // start the vault server                
-        this.cowShadowAtlasServer = new Server(pluginDir, basePath, this.locales);
+        this.cowShadowAtlasServer = new Server(this.pluginDir, this.vaultFs, this.locales);
         this.applyServerSettings();
         this.cowShadowAtlasServer.setViewerLanguage(this.getViewerLanguage());
         await this.pinShapes.refreshCache();
@@ -333,11 +333,11 @@ export default class CowShadowAtlas extends Plugin
         });
     }
 
-	async onunload() 
+	onunload() 
     {
         this.mapPreview?.dispose();
         document.body.classList.remove('cow-shadow-atlas-hide-status-bar');
-        await this.cowShadowAtlasServer?.destroy();
+        void this.cowShadowAtlasServer?.destroy();
     }
 
     /**
@@ -356,7 +356,7 @@ export default class CowShadowAtlas extends Plugin
         await leaf.setViewState({
             type: VIEW_TYPE_COW_SHADOW_ATLAS_VIEW,
         });
-        this.app.workspace.revealLeaf(leaf);        
+        void this.app.workspace.revealLeaf(leaf);        
     }
 
     async activateShareDockView(tab?: DockTab)
@@ -374,7 +374,7 @@ export default class CowShadowAtlas extends Plugin
             type: VIEW_TYPE_COW_SHADOW_ATLAS_SHARE_DOCK,
             active: true,
         });
-        this.app.workspace.revealLeaf(leaf);
+        void this.app.workspace.revealLeaf(leaf);
         if (tab && leaf.view instanceof ShareDockView) {
             leaf.view.setActiveTab(tab);
         }
@@ -428,7 +428,7 @@ export default class CowShadowAtlas extends Plugin
         // The core reading view fires 'hover-link' for every internal link
         // regardless of file type; Page Preview has no built-in support for a
         // custom extension like .samap, so we render our own popover for it.
-        this.registerEvent(this.app.workspace.on('hover-link' as any, (_data: any) => {
+        this.registerEvent(this.app.workspace.on('hover-link', (_data) => {
             void this.handleSamapHoverLink(_data);
         }));
         this.register(() => this.closeSamapHoverPopover());
@@ -722,19 +722,20 @@ export default class CowShadowAtlas extends Plugin
 
     async loadSettings()
     {
-        const data = await this.loadData();
+        // `shareHistoryLimit` is the pre-split legacy field, migrated below.
+        const data = await this.loadData() as (Partial<Settings> & { shareHistoryLimit?: number }) | null;
         this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
         // Object.assign is shallow: a shareState saved by an older version replaces
         // the default wholesale and would leave fields added since then undefined.
         this.settings.shareState = Object.assign({}, DEFAULT_SETTINGS.shareState, this.settings.shareState);
         // Migrate the old single "shareHistoryLimit" into the two split limits
         // introduced later, for installs that saved settings before the split.
-        const legacyLimit = (data as { shareHistoryLimit?: number } | null)?.shareHistoryLimit;
+        const legacyLimit = data?.shareHistoryLimit;
         if (legacyLimit != null) {
-            if ((data as { mapShareHistoryLimit?: number } | null)?.mapShareHistoryLimit == null) {
+            if (data?.mapShareHistoryLimit == null) {
                 this.settings.mapShareHistoryLimit = legacyLimit;
             }
-            if ((data as { overlayShareHistoryLimit?: number } | null)?.overlayShareHistoryLimit == null) {
+            if (data?.overlayShareHistoryLimit == null) {
                 this.settings.overlayShareHistoryLimit = legacyLimit;
             }
         }
