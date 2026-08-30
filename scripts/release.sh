@@ -14,12 +14,18 @@ plugin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$plugin_dir"
 
+# Start from the committed lockfile on every release. Reusing an existing
+# node_modules tree can produce an artifact that cannot be reproduced from the
+# release tag.
+echo "Installing locked plugin dependencies (npm ci)..."
+npm ci
+
 # Build against the installed engine, never a sibling checkout, so the published
 # main.js is byte-reproducible from a bare clone of this repo.
 engine_src="$plugin_dir/node_modules/cow-shadow-atlas-viewer/src"
 if [ ! -d "$engine_src" ]; then
-  echo "Installing plugin dependencies (npm install)..."
-  npm install
+  echo "Installed MapViewer engine not found at '$engine_src'." >&2
+  exit 1
 fi
 export MAPVIEWER_SRC="$engine_src"
 

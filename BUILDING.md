@@ -38,7 +38,8 @@ engine are picked up without reinstalling.
 
 ## 2. Prerequisites
 
-- **Node.js 18+** and **npm** (the plugin targets `es2022`).
+- **Node.js 24.19.0** and **npm** (the canonical release version is pinned in
+  `.node-version`; the plugin targets `es2022`).
 - Plugin dependencies installed: `npm install` inside the plugin folder.
 - (Optional, only for engine tests) dependencies in `cow-shadow-atlas-viewer/tests`.
 
@@ -217,6 +218,7 @@ Then open `http://localhost:8000/index.html`.
 | --- | --- | --- |
 | Production build | `node esbuild.config.mjs production` | `scripts/build.ps1` / `.sh` |
 | Watch build | `node esbuild.config.mjs` | `scripts/dev.ps1` / `.sh` |
+| Clean release package | `npm ci && npm run build` | `scripts/release.ps1` / `.sh` |
 | Engine tests | `cd cow-shadow-atlas-viewer/tests && npm test` | `scripts/test-engine.ps1` / `.sh` |
 | Engine lint | `cd cow-shadow-atlas-viewer/tests && npm run lint` | — |
 | Engine demo | `python cow-shadow-atlas-viewer/scripts/startServer.py` | — |
@@ -229,3 +231,21 @@ Then open `http://localhost:8000/index.html`.
   the bundle, grep for string literals / method names, not class names.
 - Edits to engine files take effect in the plugin only after a rebuild (or while
   the watcher is running).
+
+---
+
+## 9. Publishing a release
+
+Do not upload locally built assets to GitHub. Update `package.json`,
+`manifest.json`, and `versions.json` to the same version, commit the changes,
+then push a matching tag such as `1.1.1`.
+
+`.github/workflows/release.yml` checks that the tag and version metadata agree,
+installs exactly `package-lock.json` with `npm ci`, builds against the installed
+MapViewer package on the Node.js version pinned in `.node-version`, and runs the
+source lint. It then generates GitHub artifact attestations and creates the
+release from the same `main.js`, `manifest.json`, and `styles.css` bytes.
+
+The local `scripts/release.ps1` / `.sh` scripts use the same clean-install and
+installed-engine rules for reproducibility, but their output is for local
+inspection only; the tag workflow is the publisher.

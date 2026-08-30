@@ -59,8 +59,9 @@ Run from `cow-shadow-atlas/`:
 - `node esbuild.config.mjs` (or `npm run dev`) — watch build; emits `main.js` + `www/mapviewer.bundle.js` with inline source maps.
 - `npm run build` — runs `tsc -noEmit -skipLibCheck` then `node esbuild.config.mjs production` (minified, no source maps). Use this for the real build; `node esbuild.config.mjs production` alone skips the type check.
 - `npm run version` — `version-bump.mjs`, then stages `manifest.json versions.json`.
-- Wrapper scripts in `scripts/`: `build.ps1`/`build.sh`, `dev.ps1`/`dev.sh`, `test-engine.ps1`/`test-engine.sh` (the test scripts run the viewer's test suite; this project itself has no unit tests).
+- Wrapper scripts in `scripts/`: `build.ps1`/`build.sh`, `dev.ps1`/`dev.sh`, `release.ps1`/`release.sh`, and `test-engine.ps1`/`test-engine.sh` (the test scripts run the viewer's test suite; this project itself has no unit tests). Release scripts always run `npm ci` and force the lockfile-installed viewer source.
 - Override the engine source location with the `MAPVIEWER_SRC` env var if the sibling folder layout differs.
+- `.node-version` pins the canonical release runtime. Pushing a numeric version tag triggers `.github/workflows/release.yml`, which validates version metadata, packages from the committed lockfile, attests all runtime assets, and creates the GitHub release.
 
 ## Important decisions
 
@@ -74,6 +75,7 @@ Run from `cow-shadow-atlas/`:
 - `main.js` and `www/mapviewer.bundle.js` are build outputs — never edit them directly; edit `src/**` or the sibling viewer `src/**` and rebuild.
 - Changes to the engine (`../cow-shadow-atlas-viewer/src/**`) only take effect after rebuilding this plugin.
 - Production builds are minified: verify code landed in a bundle by grepping for string literals, not class names.
+- GitHub release assets must come from the tag-triggered release workflow; do not upload a locally built `main.js` or `styles.css`.
 - The server may fail to bind if every port in the configured range is taken; the plugin catches this and continues with sharing disabled (a Notice is shown) rather than aborting load.
 - Desktop-only: relies on `FileSystemAdapter.getBasePath()` and Node `fs`; there is no mobile support.
 - i18n strings must be kept in sync across `locales/en-us.json` and `locales/de-at.json` (plugin) and the engine's own i18n.

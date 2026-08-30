@@ -10,12 +10,12 @@ Push-Location $pluginDir
 try {
     if (-not (Test-Path 'node_modules')) {
         Write-Host 'Installing plugin dependencies (npm install)...' -ForegroundColor Cyan
-        npm install
+        npm.cmd install
         if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE" }
     }
 
     Write-Host 'Building plugin (production)...' -ForegroundColor Cyan
-    npm run build
+    npm.cmd run build
     if ($LASTEXITCODE -ne 0) { throw "build failed with exit code $LASTEXITCODE" }
 
     Write-Host 'Build complete: main.js + www/mapviewer.bundle.js' -ForegroundColor Green

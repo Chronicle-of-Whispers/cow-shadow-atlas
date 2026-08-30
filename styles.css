@@ -23,7 +23,7 @@
     overflow: hidden;
 }
 
-.workspace-leaf-content[data-type="cow-shadow-atlas-view"] map-viewer {
+.workspace-leaf-content[data-type="cow-shadow-atlas-view"] .cow-shadow-atlas-map-viewer {
     width: 100%;
     height: 100%;
     display: block;
@@ -123,7 +123,7 @@
    map's bottom controls. The body class is toggled by the plugin on
    active-leaf-change. */
 body.cow-shadow-atlas-hide-status-bar .status-bar {
-    display: none !important;
+    display: none;
 }
 
 .cow-shadow-atlas-share-dock {

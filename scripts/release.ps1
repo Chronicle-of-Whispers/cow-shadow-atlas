@@ -11,17 +11,21 @@ $ErrorActionPreference = 'Stop'
 
 $pluginDir = Split-Path -Parent $PSScriptRoot
 $releaseDir = Join-Path $pluginDir 'release'
+$previousMapViewerSrc = [Environment]::GetEnvironmentVariable('MAPVIEWER_SRC', 'Process')
 
 Push-Location $pluginDir
 try {
+    # Start from the committed lockfile on every release. Reusing an existing
+    # node_modules tree can produce an artifact that cannot be reproduced from
+    # the release tag.
+    Write-Host 'Installing locked plugin dependencies (npm ci)...' -ForegroundColor Cyan
+    npm.cmd ci
+    if ($LASTEXITCODE -ne 0) { throw "npm ci failed with exit code $LASTEXITCODE" }
+
     # Build against the installed engine, never a sibling checkout, so the
     # published main.js is byte-reproducible from a bare clone of this repo.
     $engineSrc = Join-Path $pluginDir 'node_modules\cow-shadow-atlas-viewer\src'
-    if (-not (Test-Path $engineSrc)) {
-        Write-Host 'Installing plugin dependencies (npm install)...' -ForegroundColor Cyan
-        npm install
-        if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE" }
-    }
+    if (-not (Test-Path $engineSrc)) { throw "Installed MapViewer engine not found at '$engineSrc'." }
     $env:MAPVIEWER_SRC = $engineSrc
 
     & (Join-Path $PSScriptRoot 'build.ps1')
@@ -50,6 +54,10 @@ try {
     Write-Host "Release complete: $releaseDir" -ForegroundColor Green
 }
 finally {
-    Remove-Item Env:\MAPVIEWER_SRC -ErrorAction SilentlyContinue
+    if ($null -eq $previousMapViewerSrc) {
+        Remove-Item Env:\MAPVIEWER_SRC -ErrorAction SilentlyContinue
+    } else {
+        $env:MAPVIEWER_SRC = $previousMapViewerSrc
+    }
     Pop-Location
 }

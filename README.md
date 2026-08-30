@@ -86,6 +86,11 @@ esbuild.config.mjs production` skips the type check.
 To hack on the engine, clone it as a sibling folder — it then takes precedence
 over the installed copy. See [BUILDING.md](BUILDING.md) for details.
 
+Published releases are built when a version tag such as `1.1.1` is pushed. The
+GitHub Actions release workflow installs the committed lockfile with `npm ci`,
+builds on the Node.js version in `.node-version`, attests the runtime artifacts,
+and uploads those exact files to the GitHub release.
+
 ## License
 
 [GPL-3.0-or-later](LICENSE)
