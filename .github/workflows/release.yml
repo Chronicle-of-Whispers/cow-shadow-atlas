@@ -57,4 +57,11 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release/main.js release/manifest.json release/styles.css --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+        shell: bash
+        run: |
+          notes_file=".github/release-notes/${GITHUB_REF_NAME}.md"
+          if [[ -f "$notes_file" ]]; then
+            gh release create "$GITHUB_REF_NAME" release/main.js release/manifest.json release/styles.css --verify-tag --notes-file "$notes_file" --title "$GITHUB_REF_NAME"
+          else
+            gh release create "$GITHUB_REF_NAME" release/main.js release/manifest.json release/styles.css --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+          fi

@@ -1,6 +1,6 @@
 {
 	"name": "cow-shadow-atlas",
-	"version": "1.1.2",
+	"version": "1.1.3",
 	"description": "Run tabletop RPG battle maps with fog of war, pins and a grid, and share them live with players over your local network.",
 	"main": "main.js",
 	"scripts": {
@@ -24,7 +24,7 @@
 		"typescript-eslint": "^8.68.0"
 	},
 	"dependencies": {
-		"cow-shadow-atlas-viewer": "github:Chronicle-of-Whispers/cow-shadow-atlas-viewer#1.0.0",
+		"cow-shadow-atlas-viewer": "github:Chronicle-of-Whispers/cow-shadow-atlas-viewer#1.0.1",
 		"ws": "^8.21.0"
 	}
 }

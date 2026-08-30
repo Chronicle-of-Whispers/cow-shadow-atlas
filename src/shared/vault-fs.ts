@@ -58,7 +58,12 @@ export interface VaultFileStats
 /** DataAdapter.writeBinary only accepts a standalone ArrayBuffer. */
 function toArrayBuffer(_data: BinaryContent): ArrayBuffer
 {
-    if (_data instanceof ArrayBuffer)
+    // `instanceof ArrayBuffer` is not safe here: files dropped into Obsidian can
+    // originate in another Electron window/realm. Such an ArrayBuffer still is a
+    // perfectly valid buffer, but fails the local realm's instanceof check and
+    // was consequently mistaken for an ArrayBufferView below. Accessing its
+    // non-existent `.buffer` property then threw before DataAdapter saw the data.
+    if (!ArrayBuffer.isView(_data))
         return _data;
     return _data.buffer.slice(_data.byteOffset, _data.byteOffset + _data.byteLength) as ArrayBuffer;
 }

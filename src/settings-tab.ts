@@ -374,7 +374,8 @@ export class SettingTab extends PluginSettingTab
         const addFiles = (files: FileList | File[]) => {
             void this.handlePinFiles(files, gridEl).catch((error) => {
                 console.error('Cow Shadow Atlas: failed to add pin icon', error);
-                new Notice(t('settingsPinAddFailed'));
+                const details = error instanceof Error ? error.message : String(error);
+                new Notice(`${t('settingsPinAddFailed')} ${details}`);
             });
         };
 
