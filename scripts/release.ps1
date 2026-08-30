@@ -14,6 +14,16 @@ $releaseDir = Join-Path $pluginDir 'release'
 
 Push-Location $pluginDir
 try {
+    # Build against the installed engine, never a sibling checkout, so the
+    # published main.js is byte-reproducible from a bare clone of this repo.
+    $engineSrc = Join-Path $pluginDir 'node_modules\cow-shadow-atlas-viewer\src'
+    if (-not (Test-Path $engineSrc)) {
+        Write-Host 'Installing plugin dependencies (npm install)...' -ForegroundColor Cyan
+        npm install
+        if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE" }
+    }
+    $env:MAPVIEWER_SRC = $engineSrc
+
     & (Join-Path $PSScriptRoot 'build.ps1')
 
     foreach ($required in @('main.js', 'www\mapviewer.bundle.js')) {
@@ -40,5 +50,6 @@ try {
     Write-Host "Release complete: $releaseDir" -ForegroundColor Green
 }
 finally {
+    Remove-Item Env:\MAPVIEWER_SRC -ErrorAction SilentlyContinue
     Pop-Location
 }

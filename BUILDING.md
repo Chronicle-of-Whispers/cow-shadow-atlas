@@ -23,15 +23,16 @@ is the single source of truth; you never copy engine files into the plugin.
 
 ### How the plugin finds the engine
 
-`esbuild.config.mjs` resolves the engine at:
+`esbuild.config.mjs` resolves the engine source in this order:
 
-```
-process.env.MAPVIEWER_SRC ?? path.resolve(<plugin>, "../cow-shadow-atlas-viewer/src")
-```
+1. `$MAPVIEWER_SRC`, if set.
+2. `<plugin>/../cow-shadow-atlas-viewer/src` — a sibling checkout, if one exists.
+3. `<plugin>/node_modules/cow-shadow-atlas-viewer/src`.
 
-So by default the engine must sit at `<workspace>/cow-shadow-atlas-viewer` (a
-sibling of the `cow-shadow-atlas` plugin folder). Override the location with the
-`MAPVIEWER_SRC` environment variable if your layout differs.
+The engine is declared in `package.json` as a git dependency pinned to a tag, so
+`npm install` fetches it and **a bare clone of this repository builds on its
+own**. The sibling checkout simply takes precedence when present, so edits to the
+engine are picked up without reinstalling.
 
 ---
 
@@ -44,15 +45,12 @@ sibling of the `cow-shadow-atlas` plugin folder). Override the location with the
 The provided scripts run `npm install` automatically when `node_modules` is
 missing, so you usually do not need to install manually.
 
-### Getting both repositories
+### Getting the sources
 
-The engine lives in its own public repository and is **not** vendored here, so a
-clone of this repository alone cannot produce `main.js`. Check both out as
-siblings first:
+Building the plugin needs nothing but this repository — `npm install` pulls the
+engine from its own public repository:
 
 ```sh
-mkdir chronicle-of-whispers && cd chronicle-of-whispers
-git clone https://github.com/Chronicle-of-Whispers/cow-shadow-atlas-viewer.git
 git clone https://github.com/Chronicle-of-Whispers/cow-shadow-atlas.git
 cd cow-shadow-atlas
 npm install
@@ -61,6 +59,17 @@ npm run build
 
 That reproduces the `main.js`, `manifest.json` and `styles.css` published on the
 release page.
+
+To work on the **engine** as well, clone it as a sibling folder. It then takes
+precedence over the installed copy, so your edits apply on the next build:
+
+```sh
+cd ..
+git clone https://github.com/Chronicle-of-Whispers/cow-shadow-atlas-viewer.git
+```
+
+When you are done, bump the tag in the plugin's `cow-shadow-atlas-viewer`
+dependency so a bare clone picks up the new engine version.
 
 ---
 

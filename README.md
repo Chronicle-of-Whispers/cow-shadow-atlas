@@ -69,12 +69,9 @@ in real time.
 
 The plugin bundles the MapViewer engine from
 [cow-shadow-atlas-viewer](https://github.com/Chronicle-of-Whispers/cow-shadow-atlas-viewer),
-which must be cloned as a sibling folder — this repository alone cannot produce
-`main.js`. See [BUILDING.md](BUILDING.md) for the full setup. In short:
+which `npm install` pulls in as a git dependency — no extra setup needed:
 
 ```sh
-mkdir chronicle-of-whispers && cd chronicle-of-whispers
-git clone https://github.com/Chronicle-of-Whispers/cow-shadow-atlas-viewer.git
 git clone https://github.com/Chronicle-of-Whispers/cow-shadow-atlas.git
 cd cow-shadow-atlas
 npm install
@@ -86,9 +83,8 @@ This type-checks with `tsc -noEmit` and produces `main.js` (the plugin) and
 `scripts/build.sh` do the same. For quick local iteration, `node
 esbuild.config.mjs production` skips the type check.
 
-The engine is expected at `../cow-shadow-atlas-viewer/src` (a sibling of this
-plugin's folder); override with the `MAPVIEWER_SRC` environment variable if your
-layout differs.
+To hack on the engine, clone it as a sibling folder — it then takes precedence
+over the installed copy. See [BUILDING.md](BUILDING.md) for details.
 
 ## License
 

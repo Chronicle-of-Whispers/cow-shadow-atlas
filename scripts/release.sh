@@ -14,6 +14,15 @@ plugin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$plugin_dir"
 
+# Build against the installed engine, never a sibling checkout, so the published
+# main.js is byte-reproducible from a bare clone of this repo.
+engine_src="$plugin_dir/node_modules/cow-shadow-atlas-viewer/src"
+if [ ! -d "$engine_src" ]; then
+  echo "Installing plugin dependencies (npm install)..."
+  npm install
+fi
+export MAPVIEWER_SRC="$engine_src"
+
 "$script_dir/build.sh"
 
 for required in main.js www/mapviewer.bundle.js; do

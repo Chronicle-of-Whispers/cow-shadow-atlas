@@ -2,6 +2,7 @@ import esbuild from "esbuild";
 import process from "process";
 import path from "path";
 import fs from "fs/promises";
+import { existsSync } from "fs";
 import { fileURLToPath } from "url";
 import builtins from "builtin-modules";
 
@@ -16,13 +17,24 @@ const prod = (process.argv[2] === "production");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// The map-viewer engine lives in a sibling folder (cow-shadow-atlas-viewer) and
-// is referenced directly (single source of truth). It is bundled into main.js,
-// so the shipped plugin stays self-contained. Override the location with the
-// MAPVIEWER_SRC env var if the folder layout differs.
-const mapViewerSrc = process.env.MAPVIEWER_SRC
-	? path.resolve(process.env.MAPVIEWER_SRC)
-	: path.resolve(__dirname, "../cow-shadow-atlas-viewer/src");
+// The map-viewer engine is a separate package (cow-shadow-atlas-viewer) that is
+// bundled into main.js, so the shipped plugin stays self-contained. A sibling
+// checkout wins when present, so editing the engine is picked up without a
+// reinstall; otherwise the copy npm installed from the engine's git repository
+// is used, which is what makes a bare clone of this repo buildable.
+function resolveMapViewerSrc()
+{
+	if (process.env.MAPVIEWER_SRC) return path.resolve(process.env.MAPVIEWER_SRC);
+	const sibling = path.resolve(__dirname, "../cow-shadow-atlas-viewer/src");
+	if (existsSync(sibling)) return sibling;
+	return path.resolve(__dirname, "node_modules/cow-shadow-atlas-viewer/src");
+}
+
+const mapViewerSrc = resolveMapViewerSrc();
+if (!existsSync(mapViewerSrc)) {
+	throw new Error(`MapViewer engine not found at ${mapViewerSrc}. Run 'npm install', or set MAPVIEWER_SRC to a checkout of cow-shadow-atlas-viewer.`);
+}
+console.log(`MapViewer engine: ${mapViewerSrc}`);
 
 // `three` is the only bare specifier in the MapViewer dependency graph (used by
 // the vendored three.js addon files). Alias it to the exact same vendored module
