@@ -29,7 +29,7 @@ if [ ! -d "$engine_src" ]; then
 fi
 export MAPVIEWER_SRC="$engine_src"
 
-"$script_dir/build.sh"
+bash "$script_dir/build.sh"
 
 for required in main.js www/mapviewer.bundle.js; do
   if [ ! -f "$required" ]; then

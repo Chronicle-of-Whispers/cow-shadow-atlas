@@ -100,6 +100,7 @@
     "settingsPinResetDefaults" : "Restore default pins",
     "settingsPinInvalidType" : "Unsupported file type. Use SVG, PNG, JPEG, WebP or GIF.",
     "settingsPinTooLarge" : "File is too large (max. 512 KB).",
+    "settingsPinAddFailed" : "Could not add the pin icon. Check the developer console for details.",
     "settingsMoveLeft" : "Move left",
     "settingsMoveRight" : "Move right",
 

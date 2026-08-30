@@ -100,6 +100,7 @@
     "settingsPinResetDefaults" : "Standard-Pins wiederherstellen",
     "settingsPinInvalidType" : "Nicht unterstützter Dateityp. Verwende SVG, PNG, JPEG, WebP oder GIF.",
     "settingsPinTooLarge" : "Datei ist zu groß (max. 512 KB).",
+    "settingsPinAddFailed" : "Das Pin-Symbol konnte nicht hinzugefügt werden. Details findest du in der Entwicklerkonsole.",
     "settingsMoveLeft" : "Nach links verschieben",
     "settingsMoveRight" : "Nach rechts verschieben",
 

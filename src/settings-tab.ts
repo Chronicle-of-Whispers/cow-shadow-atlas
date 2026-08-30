@@ -2,6 +2,10 @@ import { App, Notice, PluginSettingTab, Setting, setIcon } from 'obsidian';
 import type { SettingDefinitionItem } from 'obsidian';
 import type CowShadowAtlas from './main';
 import type { LayerTemplate } from './main';
+import { extName } from './shared/vault-fs';
+import { mimeTypeForExtension } from './shared/mime';
+
+const PIN_REORDER_DATA_TYPE = 'application/x-cow-shadow-atlas-pin-index';
 
 export class SettingTab extends PluginSettingTab
 {
@@ -361,25 +365,48 @@ export class SettingTab extends PluginSettingTab
         dropzone.setAttribute('role', 'button');
 
         const fileInput = containerEl.createEl('input', { type: 'file' });
-        fileInput.accept = '.svg,image/*';
+        fileInput.accept = '.svg,.png,.jpg,.jpeg,.webp,.gif';
         fileInput.multiple = true;
         fileInput.addClass('cow-shadow-atlas-invisible');
 
         const gridEl = containerEl.createDiv({ cls: 'cow-shadow-atlas-pin-grid' });
 
+        const addFiles = (files: FileList | File[]) => {
+            void this.handlePinFiles(files, gridEl).catch((error) => {
+                console.error('Cow Shadow Atlas: failed to add pin icon', error);
+                new Notice(t('settingsPinAddFailed'));
+            });
+        };
+
         dropzone.addEventListener('click', () => fileInput.click());
         dropzone.addEventListener('keydown', (e: KeyboardEvent) => {
             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
         });
-        dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.addClass('is-drop-target'); });
-        dropzone.addEventListener('dragleave', () => dropzone.removeClass('is-drop-target'));
-        dropzone.addEventListener('drop', (e) => {
+
+        // Listen on the whole pin block so files dropped over the existing icon
+        // grid work too. DataTransfer.files can be empty in Electron while the
+        // equivalent file entries are still available through items.
+        containerEl.addEventListener('dragover', (e) => {
+            if (!this.hasDraggedFiles(e.dataTransfer)) return;
             e.preventDefault();
+            e.stopPropagation();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+            dropzone.addClass('is-drop-target');
+        });
+        containerEl.addEventListener('dragleave', (e) => {
+            const next = e.relatedTarget;
+            if (!(next instanceof Node) || !containerEl.contains(next)) dropzone.removeClass('is-drop-target');
+        });
+        containerEl.addEventListener('drop', (e) => {
+            const files = this.getDroppedFiles(e.dataTransfer);
+            if (!files.length) return;
+            e.preventDefault();
+            e.stopPropagation();
             dropzone.removeClass('is-drop-target');
-            if (e.dataTransfer?.files?.length) void this.handlePinFiles(e.dataTransfer.files, gridEl);
+            addFiles(files);
         });
         fileInput.addEventListener('change', () => {
-            if (fileInput.files?.length) void this.handlePinFiles(fileInput.files, gridEl);
+            if (fileInput.files?.length) addFiles(fileInput.files);
             fileInput.value = '';
         });
 
@@ -399,6 +426,24 @@ export class SettingTab extends PluginSettingTab
         return () => containerEl.remove();
     }
 
+    private hasDraggedFiles(dataTransfer: DataTransfer | null): boolean
+    {
+        if (!dataTransfer) return false;
+        return Array.from(dataTransfer.types).includes('Files')
+            || Array.from(dataTransfer.items).some((item) => item.kind === 'file');
+    }
+
+    private getDroppedFiles(dataTransfer: DataTransfer | null): File[]
+    {
+        if (!dataTransfer) return [];
+        const files = Array.from(dataTransfer.files);
+        if (files.length) return files;
+        return Array.from(dataTransfer.items)
+            .filter((item) => item.kind === 'file')
+            .map((item) => item.getAsFile())
+            .filter((file): file is File => file !== null);
+    }
+
     // Read every dropped/selected file, validate + upload it via
     // addPinFromBinary() (which enforces the actual type/size limits), and
     // re-render the grid once all of them settled.
@@ -406,7 +451,14 @@ export class SettingTab extends PluginSettingTab
     {
         for (const file of Array.from(files)) {
             const buf = await file.arrayBuffer();
-            const objUrl = URL.createObjectURL(file);
+            const inferredMimeType = mimeTypeForExtension(extName(file.name), '');
+            // Prefer the accepted extension's canonical MIME type. Desktop file
+            // managers can provide aliases such as image/x-png or text/xml,
+            // which the pin store intentionally rejects.
+            const mimeType = inferredMimeType || file.type.toLowerCase();
+            // Re-wrap the bytes in this window's Blob realm. Electron may hand us
+            // a File originating in another window, which createObjectURL rejects.
+            const objUrl = URL.createObjectURL(new Blob([buf], { type: mimeType }));
             let aspect = 1;
             try {
                 const img = new Image();
@@ -419,7 +471,7 @@ export class SettingTab extends PluginSettingTab
                 URL.revokeObjectURL(objUrl);
             }
             const name = file.name.replace(/\.[^./\\]+$/, '');
-            const def = await this.plugin.addPinFromBinary(name, file.type, buf, aspect);
+            const def = await this.plugin.addPinFromBinary(name, mimeType, buf, aspect);
             if (def) this.plugin.applyPinShapesToOpenViews();
         }
         this.renderPinTiles(gridEl);
@@ -481,7 +533,8 @@ export class SettingTab extends PluginSettingTab
             // Drag-and-drop reorder (mouse); the arrow buttons above cover
             // keyboard/non-drag access to the same operation.
             tile.addEventListener('dragstart', (e) => {
-                e.dataTransfer?.setData('text/plain', String(pos));
+                e.dataTransfer?.setData(PIN_REORDER_DATA_TYPE, String(pos));
+                if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
                 tile.addClass('is-dragging');
             });
             tile.addEventListener('dragend', () => tile.removeClass('is-dragging'));
@@ -490,8 +543,9 @@ export class SettingTab extends PluginSettingTab
             tile.addEventListener('drop', (e) => {
                 e.preventDefault();
                 tile.removeClass('is-drop-target');
-                const from = Number(e.dataTransfer?.getData('text/plain'));
-                if (Number.isFinite(from) && from !== pos) {
+                const rawFrom = e.dataTransfer?.getData(PIN_REORDER_DATA_TYPE) ?? '';
+                const from = Number(rawFrom);
+                if (rawFrom !== '' && Number.isInteger(from) && from !== pos) {
                     void this.movePin(from, pos).then(() => this.renderPinTiles(gridEl));
                 }
             });
