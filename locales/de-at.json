@@ -21,6 +21,8 @@
     "livePanZoomEnabled" : "Live-Schwenk & Zoom aktiviert: Spieler folgen deiner Ansicht.",
     "livePanZoomDisabled" : "Live-Schwenk & Zoom deaktiviert: Spieler steuern ihre Ansicht selbst.",
     "shareInShadowAtlas" : "[CoW] - In Shadow Atlas teilen",
+    "fileMenuSetCampaignScreen" : "[CoW] - Als Kampagnenbildschirm festlegen",
+    "fileMenuUnsetCampaignScreen" : "[CoW] - Als Kampagnenbildschirm entfernen",
     "shareSelectionInShadowAtlas" : "[CoW] - Auswahl in Shadow Atlas teilen",
     "shareUnsupportedTab" : "Dieser Tab kann nicht in Shadow Atlas geteilt werden.",
     "overlaySharedWithPlayers" : "Overlay mit Spielern geteilt.",

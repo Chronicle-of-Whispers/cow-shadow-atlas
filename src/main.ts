@@ -5,6 +5,7 @@ import { InlineShareButtons } from './view/inline-share-buttons';
 import { MapFileManager } from './map-file-manager';
 import { OverlayShareController } from './overlay-share-controller';
 import { MapShareController } from './map-share-controller';
+import { CampaignScreen } from './campaign-screen';
 import { readLocales, viewerLanguage } from './i18n';
 import { MapPreview } from './view/map-preview';
 import { Server } from './server/server';
@@ -97,6 +98,8 @@ export interface Settings
     // property panel's pin picker. Seeded with the engine's built-in shapes;
     // users may add/remove/reorder entries via the settings tab.
     pinShapes: PinDefinition[];
+    // Id of the map shown to players while nothing is shared ('' = waiting text).
+    campaignScreenMapId: string;
 }
 
 export type OverlayShareKind = 'html' | 'image' | 'video';
@@ -186,6 +189,7 @@ const DEFAULT_SETTINGS: Settings = {
         currentOverlay: null,
     },
     pinShapes: defaultPinShapes(),
+    campaignScreenMapId: '',
 };
 
 export default class CowShadowAtlas extends Plugin 
@@ -209,7 +213,9 @@ export default class CowShadowAtlas extends Plugin
     private readonly mapFiles = new MapFileManager(this, (_mapId) => {
         if (this.mapShare.getCurrentMapId() === _mapId) this.unshareMap();
         this.deleteMapHistoryEntry(_mapId);
+        if (this.campaignScreen.getMapId() === _mapId) this.campaignScreen.set('');
     });
+    private readonly campaignScreen = new CampaignScreen(this);
     // The map preview popover we opened ourselves, so hovering the next link can
     // replace it instead of being blocked by the previous one still closing.
     private samapHoverPopover: { popover: HoverPopover; targetEl: HTMLElement; parent: HoverParent } | null = null;
@@ -237,6 +243,7 @@ export default class CowShadowAtlas extends Plugin
 		this.registerView(VIEW_TYPE_COW_SHADOW_ATLAS_VIEW, (leaf: WorkspaceLeaf) => new View(leaf, this));
         this.registerView(VIEW_TYPE_COW_SHADOW_ATLAS_SHARE_DOCK, (leaf: WorkspaceLeaf) => new ShareDockView(leaf, this));
         this.addChild(this.mapFiles);
+        this.addChild(this.campaignScreen);
         this.addChild(this.overlayShare);
         this.setupInlineShareButton();
         this.setupMapLinkPreviews();
@@ -296,6 +303,7 @@ export default class CowShadowAtlas extends Plugin
             // Re-share whatever map/overlay was active before Obsidian restarted
             // (map ids must be registered first).
             await this.restoreShareState();
+            this.campaignScreen.restore();
         });        
                                         
         this.addCommand({

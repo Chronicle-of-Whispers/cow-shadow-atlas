@@ -39,7 +39,9 @@ for required in main.js www/mapviewer.bundle.js; do
 done
 
 release_dir="$plugin_dir/release"
-rm -rf "$release_dir"
+# Overwrite the runtime files in place instead of wiping the folder: a dev
+# vault may junction its plugin folder to release/, and Obsidian keeps the
+# plugin's settings (data.json) there.
 mkdir -p "$release_dir"
 
 echo "Copying release files to '$release_dir'..."

@@ -34,6 +34,8 @@ export class ShareController
 {
     // TODO: @@@ Make enum for target (target will be set in client)
     private readonly activeSharedMaps: Record<string, string> = { default: '' };
+    // Map shown on the 'default' target whenever nothing is actively shared there.
+    private campaignScreenMapId = '';
     private activeOverlay: ActiveOverlay | null = null;
     // Binary payloads (image/video) addressed by overlayAssetId and served via HTTP.
     private readonly overlayAssets = new Map<string, OverlayAsset>();
@@ -51,7 +53,21 @@ export class ShareController
 
     buildActiveMapsResponse(): { activeMaps: Record<string, string> }
     {
-        return { activeMaps: this.activeSharedMaps };
+        return { activeMaps: this.getEffectiveMaps() };
+    }
+
+    /** Active maps per target, with the campaign screen filling an empty 'default'. */
+    private getEffectiveMaps(): Record<string, string>
+    {
+        return { ...this.activeSharedMaps, default: this.activeSharedMaps.default || this.campaignScreenMapId };
+    }
+
+    /** Set (or clear with '') the campaign screen map and push the change to players. */
+    setCampaignScreenMap(_mapId: string): void
+    {
+        this.campaignScreenMapId = _mapId;
+        this.getHttpServer()?.sendDataToClients(this.buildActiveMapsResponse());
+        this.emit('mapShared', { mapId: _mapId, target: 'default' });
     }
 
     buildActiveOverlayResponse(): { sharedOverlay: ActiveOverlay | null }
@@ -66,10 +82,10 @@ export class ShareController
         this.emit('mapShared', { mapId: _mapId, target: _target });
     }
 
-    /** Whether the given map is currently shared to any target. */
+    /** Whether the given map is currently shown on any target (campaign screen included). */
     isMapShared(_mapId: string | null | undefined): boolean
     {
-        return !!_mapId && Object.values(this.activeSharedMaps).includes(_mapId);
+        return !!_mapId && Object.values(this.getEffectiveMaps()).includes(_mapId);
     }
 
     /**

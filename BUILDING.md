@@ -219,6 +219,7 @@ Then open `http://localhost:8000/index.html`.
 | Production build | `node esbuild.config.mjs production` | `scripts/build.ps1` / `.sh` |
 | Watch build | `node esbuild.config.mjs` | `scripts/dev.ps1` / `.sh` |
 | Clean release package | `npm ci && npm run build` | `scripts/release.ps1` / `.sh` |
+| Deploy to dev vault (`release/`) | build + copy runtime files | `scripts/deploy-dev.ps1` / `.sh` |
 | Engine tests | `cd cow-shadow-atlas-viewer/tests && npm test` | `scripts/test-engine.ps1` / `.sh` |
 | Engine lint | `cd cow-shadow-atlas-viewer/tests && npm run lint` | — |
 | Engine demo | `python cow-shadow-atlas-viewer/scripts/startServer.py` | — |
@@ -236,6 +237,14 @@ Then open `http://localhost:8000/index.html`.
 
 ## 9. Publishing a release
 
+Version bump, commit and tag in one step (`.npmrc` drops the `v` prefix, and the
+`version` script syncs `manifest.json` / `versions.json`), then push the tag:
+
+```bash
+npm version patch        # or minor / major / 1.2.3
+git push --follow-tags
+```
+
 Do not upload locally built assets to GitHub. Update `package.json`,
 `manifest.json`, and `versions.json` to the same version, commit the changes,
 then push a matching tag such as `1.1.1`.
@@ -249,3 +258,11 @@ release from the same `main.js`, `manifest.json`, and `styles.css` bytes.
 The local `scripts/release.ps1` / `.sh` scripts use the same clean-install and
 installed-engine rules for reproducibility, but their output is for local
 inspection only; the tag workflow is the publisher.
+
+### Testing in a dev vault
+
+Junction the vault's `.obsidian/plugins/cow-shadow-atlas` to `release/` and run
+`scripts/deploy-dev.ps1` / `.sh` after each change, then toggle the plugin off/on.
+It builds against the sibling engine checkout and overwrites only `main.js`,
+`manifest.json` and `styles.css`; Obsidian's `data.json` in `release/` is kept
+(the release scripts keep it too).

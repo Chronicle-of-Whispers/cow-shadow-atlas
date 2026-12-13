@@ -205,6 +205,7 @@ export class Server extends EventEmitter
     // ── Share / broadcast ─────────────────────────────────────────────────────
 
     setActiveMap(_mapId: string, _target = 'default') { this.share.setActiveMap(_mapId, _target); }
+    setCampaignScreenMap(_mapId: string) { this.share.setCampaignScreenMap(_mapId); }
     isMapShared(_mapId: string) { return this.share.isMapShared(_mapId); }
     broadcastCursor(_mapId: string, _data: Record<string, unknown>) { this.share.broadcastCursor(_mapId, _data); }
     broadcastObjectTransform(_mapId: string, _data: Record<string, unknown>) { this.share.broadcastObjectTransform(_mapId, _data); }

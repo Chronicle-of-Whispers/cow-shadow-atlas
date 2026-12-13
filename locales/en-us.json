@@ -21,6 +21,8 @@
     "livePanZoomEnabled" : "Live Pan & Zoom enabled: players follow your view.",
     "livePanZoomDisabled" : "Live Pan & Zoom disabled: players control their own view.",
     "shareInShadowAtlas" : "[CoW] - Share in Shadow Atlas",
+    "fileMenuSetCampaignScreen" : "[CoW] - Set as campaign screen",
+    "fileMenuUnsetCampaignScreen" : "[CoW] - Remove as campaign screen",
     "shareSelectionInShadowAtlas" : "[CoW] - Share selection in Shadow Atlas",
     "shareUnsupportedTab" : "This tab cannot be shared in Shadow Atlas.",
     "overlaySharedWithPlayers" : "Overlay shared with players.",

@@ -34,10 +34,10 @@ try {
         if (-not (Test-Path $required)) { throw "Expected build output '$required' not found." }
     }
 
-    if (Test-Path $releaseDir) {
-        Remove-Item $releaseDir -Recurse -Force
-    }
-    New-Item -ItemType Directory -Path $releaseDir | Out-Null
+    # Overwrite the runtime files in place instead of wiping the folder: a dev
+    # vault may junction its plugin folder to release/, and Obsidian keeps the
+    # plugin's settings (data.json) there.
+    New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
     $releaseDir = (Resolve-Path $releaseDir).Path
 
     Write-Host "Copying release files to '$releaseDir'..." -ForegroundColor Cyan
